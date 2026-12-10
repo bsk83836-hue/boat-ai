@@ -100,7 +100,7 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
 
 <section id="playerAnalysis" class="page"><div class="muted">RACER TENDENCY ANALYSIS</div><h1>選手分析</h1><p class="muted">選択中のレースに出場する6選手の過去直近30走を分析します。決まり手は、その選手が1着になったレースの決まり手を集計します。</p><div class="notice">結果データが確認できたレースを対象にします。30走未満の場合は取得できた件数を表示します。</div><button class="btn" style="margin-top:12px" id="analyzePlayersBtn" onclick="analyzePlayers30()">直近30走を分析する</button><div id="playerAnalysisStatus" class="api-status">先にAI分析で出走表を自動取得してください。</div><div id="playerAnalysisData"></div></section>
 <section id="history" class="page">
-  <div class="muted">PREDICTION LOG</div><h1>予想履歴</h1><p class="muted">作成した候補を端末内に保存します。結果は手入力で記録してください。</p><button class="btn" onclick="autoCheckResults()">今日の結果を自動照合</button><div id="resultCheckStatus" class="api-status">予想履歴と公開結果を照合します。</div><div id="historyList"></div>
+  <div class="muted">PREDICTION LOG</div><h1>予想履歴</h1><p class="muted">予想を端末内に保存し、公開されたレース結果と自動で答え合わせします。</p><button class="btn" onclick="autoCheckResults()">全履歴の結果を自動照合</button><div id="resultCheckStatus" class="api-status">保存した予想の結果を照合できます。レース結果の公開後に実行してください。</div><div id="historySummary" class="stats"></div><div id="historyList"></div>
 </section>
 
 <section id="ledger" class="page">
@@ -409,18 +409,45 @@ async function loadRaceOdds(){
  }catch(e){out.textContent='取得できませんでした：'+(e.message||'通信エラー')+'。公式情報も確認してください。'}
 }
 async function autoCheckResults(){
- const out=$('resultCheckStatus');out.textContent='今日の結果を取得中…';
+ const out=$('resultCheckStatus'),btn=document.querySelector('#history button[onclick="autoCheckResults()"]');
+ if(!logs.length){out.textContent='まだ予想履歴がありません。先にAI分析で予想を作成してください。';return}
+ if(btn){btn.disabled=true;btn.textContent='結果を照合中…'}
+ out.textContent='保存した予想の日付ごとに公開結果を取得しています…';
  try{
-  const res=await fetch('https://boatraceopenapi.github.io/api/v1/today.json',{cache:'no-store'});if(!res.ok)throw new Error('結果データ取得エラー');const data=await res.json();
-  const today=new Date(Date.now()+9*60*60*1000).toISOString().slice(0,10);let checked=0,waiting=0;
-  for(const log of logs){if(log.dateISO!==today){waiting++;continue}const sid=apiStadiumNumbers[log.venue],rn=String(parseInt(log.race,10));const result=data?.programs?.stadiums?.[sid]?.races?.[rn]?.result;if(!result?.racers){waiting++;continue}
-   const finish=Object.values(result.racers).filter(x=>Number(x.place_number)>=1&&Number(x.place_number)<=3).sort((a,b)=>Number(a.place_number)-Number(b.place_number));
-   if(finish.length<3){waiting++;continue}const actual=finish.map(x=>Number(x.course_number||x.entry_number));if(actual.some(x=>!x)){waiting++;continue}
-   log.actual=actual;log.checkedAt=new Date().toISOString();log.hit=(log.tickets||[]).some(t=>t.join('-')===actual.join('-'));
-   const pay=result.payouts?.trifecta||[];const p=pay.find(x=>String(x.combination).replace(/\s/g,'')===actual.join('-'));log.payout100=p?.amount??null;checked++;
+  const dates=[...new Set(logs.filter(x=>x.dateISO&&!x.actual).map(x=>x.dateISO))];
+  let checked=0,waiting=0,failed=0;
+  for(const day of dates){
+   const ymd=day.replace(/-/g,''),url=day===(new Date(Date.now()+9*60*60*1000).toISOString().slice(0,10))
+    ?'https://boatraceopenapi.github.io/api/v1/today.json'
+    :'https://boatraceopenapi.github.io/api/v1/'+ymd.slice(0,4)+'/'+ymd+'.json';
+   let data;
+   try{const res=await fetch(url,{cache:'no-store'});if(!res.ok)throw new Error('HTTP '+res.status);data=await res.json()}
+   catch(e){failed++;waiting+=logs.filter(x=>x.dateISO===day&&!x.actual).length;continue}
+   for(const log of logs.filter(x=>x.dateISO===day&&!x.actual)){
+    const sid=apiStadiumNumbers[log.venue],rn=String(parseInt(log.race,10));
+    const result=data?.programs?.stadiums?.[sid]?.races?.[rn]?.result;
+    if(!result?.racers){waiting++;continue}
+    const finish=Object.values(result.racers)
+     .filter(x=>Number(x.place_number)>=1&&Number(x.place_number)<=3)
+     .sort((a,b)=>Number(a.place_number)-Number(b.place_number));
+    if(finish.length<3){waiting++;continue}
+    const actual=finish.map(x=>Number(x.course_number||x.entry_number));
+    if(actual.some(x=>!Number.isInteger(x)||x<1||x>6)){waiting++;continue}
+    log.actual=actual;
+    log.checkedAt=new Date().toISOString();
+    log.hit=(log.tickets||[]).some(t=>t.join('-')===actual.join('-'));
+    const pay=result.payouts?.trifecta||[];
+    const p=pay.find(x=>String(x.combination||'').replace(/[^1-6]/g,'')===actual.join(''));
+    log.payout100=p?.amount??null;
+    checked++;
+   }
   }
-  localStorage.setItem('boatLogs',JSON.stringify(logs));renderHistory();out.textContent='照合完了：'+checked+'レース。結果待ち・過去日の履歴 '+waiting+'件。';
- }catch(e){out.textContent='照合できませんでした：'+(e.message||'通信エラー')}
+  localStorage.setItem('boatLogs',JSON.stringify(logs));
+  renderHistory();
+  const total=logs.filter(x=>Array.isArray(x.actual)).length,hits=logs.filter(x=>Array.isArray(x.actual)&&x.hit).length;
+  out.textContent='照合完了：新たに '+checked+'レースを確認。結果待ち '+waiting+'件'+(failed?'／取得エラー '+failed+'日':'')+'。累計 '+total+'レース中 '+hits+'的中。';
+ }catch(e){out.textContent='照合できませんでした：'+(e.message||'通信エラー')+'。時間をおいて再度お試しください。'}
+ finally{if(btn){btn.disabled=false;btn.textContent='全履歴の結果を自動照合'}}
 }
 function saveRiskSettings(){const limit=Math.max(0,Number($('dailyLimit').value||0)),stop=Math.max(0,Number($('dailyStop').value||0));localStorage.setItem('boatRiskSettings',JSON.stringify({limit,stop}));renderRiskStatus()}
 function renderRiskStatus(){
@@ -432,7 +459,11 @@ function renderRiskStatus(){
 }
 
 function copyText(t){if(navigator.clipboard){navigator.clipboard.writeText(t).then(()=>alert('買い目 '+t+' をコピーしました')).catch(()=>alert(t))}else alert(t)}
-function renderHistory(){ $('historyList').innerHTML=logs.length?logs.map(x=>`<div class="card" style="margin:9px 0"><div class="row"><b>${x.venue} ${x.race}</b><span class="tag">${x.date}</span></div><p class="muted">${x.strategy} · ${x.tickets.length}点</p><div class="gold">${x.tickets.map(t=>t.join('-')).join('　/　')}</div>${x.actual?'<div class="notice">実着順 '+x.actual.join('-')+' · '+(x.hit?'予想的中':'予想不的中')+(x.payout100!=null?' · 100円払戻 '+Number(x.payout100).toLocaleString()+'円':'')+'</div>':''}<button class="btn ghost" style="margin-top:10px" onclick="deleteLog(${x.id})">この履歴を削除</button></div>`).join(''):'<div class="empty">まだ予想履歴がありません。AI分析から候補を作成してください。</div>'}
+function renderHistory(){
+ const checked=logs.filter(x=>Array.isArray(x.actual)),hits=checked.filter(x=>x.hit).length,rate=checked.length?Math.round(hits/checked.length*100):0;
+ if($('historySummary'))$('historySummary').innerHTML='<div class="stat"><b>'+checked.length+'</b><span>照合済み</span></div><div class="stat"><b>'+hits+'</b><span>的中</span></div><div class="stat"><b>'+rate+'%</b><span>買い目的中率</span></div>';
+ $('historyList').innerHTML=logs.length?logs.map(x=>'<div class="card" style="margin:9px 0"><div class="row"><b>'+apiEsc(x.venue)+' '+apiEsc(x.race)+'</b><span class="tag">'+apiEsc(x.date)+'</span></div><p class="muted">'+apiEsc(x.strategy||'')+' · '+(x.tickets||[]).length+'点</p><div class="gold">'+(x.tickets||[]).map(t=>t.join('-')).join('　/　')+'</div>'+(x.actual?'<div class="notice">実着順 '+x.actual.join('-')+' · '+(x.hit?'予想的中':'予想不的中')+(x.payout100!=null?' · 100円払戻 '+Number(x.payout100).toLocaleString()+'円':'')+'</div>':'<div class="api-status">結果未照合（未開催・結果未公開・データ未取得の可能性があります）</div>')+'<button class="btn ghost" style="margin-top:10px" onclick="deleteLog('+Number(x.id)+')">この履歴を削除</button></div>').join(''):'<div class="empty">まだ予想履歴がありません。AI分析から候補を作成してください。</div>';
+}
 function deleteLog(id){logs=logs.filter(x=>x.id!==id);localStorage.setItem('boatLogs',JSON.stringify(logs));renderHistory()}
 function saveResult(){const idx=$('ledgerRace').selectedIndex-1;if(idx<0||!logs[idx]){alert('対象レースを選択してください');return}const stake=Number($('stake').value||0),payout=Number($('payout').value||0);if(stake<0||payout<0){alert('金額を確認してください');return}results.unshift({id:Date.now(),race:logs[idx].venue+' '+logs[idx].race,date:new Date().toLocaleDateString('ja-JP'),stake,payout});localStorage.setItem('boatResults',JSON.stringify(results));$('stake').value='';$('payout').value='';renderLedger();renderRiskStatus()}
 function renderLedger(){const invested=results.reduce((s,x)=>s+x.stake,0),returned=results.reduce((s,x)=>s+x.payout,0),profit=returned-invested;$('invested').textContent='¥'+invested.toLocaleString();$('returned').textContent='¥'+returned.toLocaleString();$('profit').textContent=(profit<0?'−':'')+'¥'+Math.abs(profit).toLocaleString();$('ledgerList').innerHTML=results.length?results.map(x=>`<div class="ticket"><div><b style="font-size:13px">${x.race}</b><br><small>${x.date} · 投資 ¥${x.stake.toLocaleString()} / 払戻 ¥${x.payout.toLocaleString()}</small></div><strong class="${x.payout-x.stake>=0?'gold':''}">${x.payout-x.stake>=0?'+':'−'}¥${Math.abs(x.payout-x.stake).toLocaleString()}</strong></div>`).join(''):'<div class="empty">収支記録はまだありません。</div>'}
