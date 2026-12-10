@@ -79,9 +79,9 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
 </section>
 
 <section id="analyze" class="page">
-  <div class="muted">RACE ANALYSIS</div><h1>レース情報</h1><p class="muted">分かる範囲で入力。未入力の項目は予想ロジックに反映されません。</p>
+  <div class="muted">RACE ANALYSIS</div><h1>レース情報</h1><p class="muted">競艇場・レースを選ぶと公開データを自動取得します。未掲載項目は空欄のままです。</p>
   <div class="fieldgrid"><div><label>競艇場</label><select id="aVenue"></select></div><div><label>レース番号</label><select id="aRace"></select></div></div>
-  <div class="section"><h2>水面コンディション</h2><div class="fieldgrid"><div><label>気温 ℃</label><input id="airTemp" type="number" placeholder="自動取得"></div><div><label>水温 ℃</label><input id="waterTemp" type="number" placeholder="自動取得"></div><div><label>風向（方角）</label><select id="wind"><option value="不明">不明</option><option>北</option><option>北北東</option><option>北東</option><option>東北東</option><option>東</option><option>東南東</option><option>南東</option><option>南南東</option><option>南</option><option>南南西</option><option>南西</option><option>西南西</option><option>西</option><option>西北西</option><option>北西</option><option>北北西</option><option>無風</option></select></div><div><label>風速 m/s</label><input id="windSpeed" type="number" min="0" max="20" placeholder="例：3"></div><div><label>波高 cm</label><input id="wave" type="number" min="0" max="100" placeholder="例：4"></div><div><label>展示の印象</label><select id="exhibition"><option>未確認</option><option>1号艇が良い</option><option>内枠が良い</option><option>外枠が良い</option><option>差が小さい</option></select></div></div></div>
+  <div class="section"><h2>水面コンディション</h2><p class="muted">風向は公開データの方角で表示します。向かい風・追い風の判定は、各場のスタート方向を照合できる場合のみ行います。</p><div class="fieldgrid"><div><label>気温 ℃</label><input id="airTemp" type="number" placeholder="自動取得"></div><div><label>水温 ℃</label><input id="waterTemp" type="number" placeholder="自動取得"></div><div><label>風向（方角）</label><select id="wind"><option value="不明">不明</option><option>北</option><option>北北東</option><option>北東</option><option>東北東</option><option>東</option><option>東南東</option><option>南東</option><option>南南東</option><option>南</option><option>南南西</option><option>南西</option><option>西南西</option><option>西</option><option>西北西</option><option>北西</option><option>北北西</option><option>無風</option></select></div><div><label>風速 m/s</label><input id="windSpeed" type="number" min="0" max="20" placeholder="例：3"></div><div><label>波高 cm</label><input id="wave" type="number" min="0" max="100" placeholder="例：4"></div><div><label>展示の印象</label><select id="exhibition"><option>未確認</option><option>1号艇が良い</option><option>内枠が良い</option><option>外枠が良い</option><option>差が小さい</option></select></div></div></div>
 
   <div class="api-panel">
     <div class="row"><h2 style="margin:0">出走表・モーター情報を自動取得</h2><span class="pill">API</span></div>
@@ -117,6 +117,8 @@ let logs=JSON.parse(localStorage.getItem('boatLogs')||'[]'),results=JSON.parse(l
 const $=id=>document.getElementById(id);
 function options(el,arr){$(el).innerHTML=arr.map(x=>`<option>${x}</option>`).join('')}
 ['venueSelect','aVenue'].forEach(id=>options(id,venues));['raceSelect','aRace'].forEach(id=>options(id,Array.from({length:12},(_,i)=>(i+1)+'R')));
+let autoLoadTimer=null;
+['aVenue','aRace'].forEach(id=>$(id).addEventListener('change',()=>{clearTimeout(autoLoadTimer);autoLoadTimer=setTimeout(()=>loadRaceData(),450)}));
 options('ledgerRace',['レースを選択',...logs.map((x,i)=>`${i+1}. ${x.venue} ${x.race} (${x.date})`)]);
 $('venueGrid').innerHTML=venues.map(v=>`<button class="venue" onclick="chooseVenue('${v}')">${v}</button>`).join('');
 
