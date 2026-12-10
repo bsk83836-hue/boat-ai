@@ -1,0 +1,11 @@
+{
+  "name": "KEIBA AI",
+  "short_name": "KEIBA AI",
+  "start_url": "/boat-ai/keiba-ai/",
+  "scope": "/boat-ai/keiba-ai/",
+  "display": "standalone",
+  "background_color": "#08090b",
+  "theme_color": "#090909",
+  "lang": "ja",
+  "description": "JRA中央競馬レース分析アプリ"
+}
