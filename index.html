@@ -269,56 +269,25 @@ $('aRace').addEventListener('change',()=>{$('raceSelect').value=$('aRace').value
 document.querySelectorAll('#analyze input,#analyze select').forEach(el=>{el.addEventListener('input',saveFormState);el.addEventListener('change',saveFormState)});
 function go(page){if(page==='analyze'){$('aVenue').value=$('venueSelect').value;$('aRace').value=$('raceSelect').value;saveFormState()}document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(page).classList.add('active');document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.page===page|| (page==='ledger'&&x.dataset.page==='history')));if(page==='history')renderHistory();if(page==='ledger')renderLedger();window.scrollTo(0,0)}
 function chooseVenue(v){$('venueSelect').value=v;$('aVenue').value=v;saveFormState();document.querySelectorAll('.venue').forEach(b=>b.classList.toggle('active',b.textContent===v));go('analyze')}
-function setRaceScenario(mode){raceScenarioMode=mode;if(raceScenarioCache)$('scenarioVisual').innerHTML=renderScenarioVisual(raceScenarioCache.score,raceScenarioCache.names,mode)}
-function renderScenarioVisual(score,names,mode='base'){
- const colors=['#f4f0e8','#222222','#e94b45','#3e7bd6','#f2d83c','#269b68'];
- const value=score.map(x=>({...x,adjust:x.score+(mode==='lane3'&&x.lane===3?1.8:0)+(mode==='lane4'&&x.lane===4?1.8:0)+(mode==='lane1slow'&&x.lane===1?-2:0)}));
- const slit=value.slice().sort((a,b)=>b.adjust-a.adjust||a.lane-b.lane),attack=mode==='lane3'?3:mode==='lane4'?4:(slit.find(x=>x.lane>=2)?.lane||2);
- const one=value.slice().sort((a,b)=>(b.adjust+(b.lane===attack?1.45:0)+(b.lane===1&&mode!=='lane1slow'?.25:0))-(a.adjust+(a.lane===attack?1.45:0)+(a.lane===1&&mode!=='lane1slow'?.25:0))||a.lane-b.lane);
- const two=value.slice().sort((a,b)=>(b.adjust+Number($('turn'+b.lane)?.value||3)*.18+Number($('stretch'+b.lane)?.value||3)*.12+(b.lane===attack?.55:0))-(a.adjust+Number($('turn'+a.lane)?.value||3)*.18+Number($('stretch'+a.lane)?.value||3)*.12+(a.lane===attack?.55:0))||a.lane-b.lane);
- const boat=(lane,x,y,angle=0)=>'<g transform="translate('+x+' '+y+') rotate('+angle+')"><path d="M-13 -7 Q0 -10 14 0 Q0 10 -13 7 Q-9 0 -13 -7Z" fill="'+colors[lane-1]+'" stroke="#e5c77d" stroke-width="1.5"/><text x="0" y="3" text-anchor="middle" font-size="9" font-weight="900" fill="'+(lane===2?'#fff':'#111')+'">'+lane+'</text></g>';
- const water='<rect x="7" y="7" width="296" height="176" rx="12" fill="#10282b" stroke="#47605a" stroke-width="1.5"/><path d="M20 36H290 M20 80H290 M20 124H290 M20 168H290" stroke="#31504d" stroke-dasharray="5 7" opacity=".7"/>';
- const panel=(title,desc,kind,order)=>{
-  let marks='',boats='';
-  if(kind==='start'){
-   marks='<path d="M265 20V170" stroke="#f0d99d" stroke-width="2.5" stroke-dasharray="5 4"/><text x="260" y="16" text-anchor="end" font-size="10" fill="#f0d99d" font-weight="700">START LINE</text><path d="M225 95H45" stroke="#f0d99d" stroke-width="2" stroke-dasharray="5 5"/><path d="M55 88L43 95L55 102" fill="none" stroke="#f0d99d" stroke-width="2"/>';
-   boats=order.map((z,i)=>boat(z.lane,230,34+i*25,180)).join('');
-  }else{
-   const isOne=kind==='one',mx=isOne?78:232,my=95;
-   marks='<circle cx="'+mx+'" cy="'+my+'" r="17" fill="none" stroke="#f0d99d" stroke-width="2.5"/><circle cx="'+mx+'" cy="'+my+'" r="5" fill="#f0d99d"/><text x="'+mx+'" y="125" text-anchor="middle" font-size="11" fill="#f0d99d" font-weight="800">'+(isOne?'1マーク':'2マーク')+'</text><path d="'+(isOne?'M282 95H116':'M28 95H194')+'" stroke="#f0d99d" stroke-width="2" stroke-dasharray="5 5" opacity=".8"/>';
-   const coords=isOne?[[125,48,-35],[145,64,-20],[157,88,-5],[154,116,15],[136,140,35],[112,155,50]]:[[185,48,35],[165,64,20],[153,88,5],[156,116,-15],[174,140,-35],[198,155,-50]];
-   boats=order.map((z,i)=>boat(z.lane,coords[i][0],coords[i][1],coords[i][2])).join('');
-  }
-  return '<div class="raceviz-stage"><b>'+title+'</b><svg viewBox="0 0 310 190" role="img" aria-label="'+title+'">'+water+marks+boats+'</svg><div class="raceviz-note">'+desc+'</div></div>';
- };
- const tab=(id,label)=>'<button class="'+(mode===id?'active':'')+'" onclick="setRaceScenario(&quot;'+id+'&quot;)">'+label+'</button>';
- const modeText=mode==='lane3'?'3号艇が先行':mode==='lane4'?'4号艇が先行':mode==='lane1slow'?'1号艇がスタート遅れ':'基本想定';
- return '<div class="raceviz"><div class="raceviz-head"><b style="color:var(--gold2);font-size:13px">レース隊形・俯瞰図</b><span class="tag">'+modeText+'</span></div><div class="muted">水面を上から見た図。艇の色と番号で位置関係を表示。</div><div class="raceviz-tabs">'+tab('base','基本')+tab('lane3','3先行')+tab('lane4','4先行')+tab('lane1slow','1遅れ')+'</div><div class="raceviz-grid">'+panel('① スタート','6艇が横一列に揃った想定。右側がスタートラインで、艇は左へ進む。','start',slit)+panel('② 1マーク','左側の1マークを回る場面。攻め候補は'+attack+'号艇。','one',one)+panel('③ 2マーク','1マークとは反対側に2マークを配置。','two',two)+'</div><div class="raceviz-note">※艇の並びはAI評価をもとにした簡易イメージです。実際の進入・旋回軌道を再現するものではありません。</div></div>';
-}
 function renderRaceScenario(score,names){
- const ranked=score.slice().sort((a,b)=>b.score-a.score||a.lane-b.lane);
- const byLane=Object.fromEntries(score.map(x=>[x.lane,x]));
- const attack=ranked.find(x=>x.lane>=2)||ranked[0];
- const attackRow=lastRaceRows.find(x=>x.lane===attack.lane)||{};
- const p=playerStatsCache[String(attackRow.registration)]||{},methods=p.methods||{};
- const methodTotal=Object.values(methods).reduce((a,b)=>a+Number(b||0),0);
- const methodName=Object.entries(methods).sort((a,b)=>b[1]-a[1])[0]?.[0];
- let attackStyle=attack.lane===2?'差しを警戒':attack.lane===3?'まくり・まくり差しを警戒':attack.lane===4?'カドからの攻めを警戒':'外からの展開突きを警戒';
- if(methodTotal>=3&&methodName){const labels={'1':'逃げ','2':'差し','3':'まくり','4':'まくり差し','5':'抜き','6':'恵まれ'};attackStyle+='（直近30走の1着決まり手最多：'+(labels[methodName]||'その他')+'）';}
- const inner=byLane[1],innerSurvives=inner&&attack.score-inner.score<1.15;
- const survivor=innerSurvives?inner:(ranked.find(x=>x.lane!==attack.lane&&x.lane<=3)||ranked.find(x=>x.lane!==attack.lane));
- const chaser=ranked.find(x=>x.lane!==attack.lane&&x.lane!==survivor?.lane);
+ const ranked=score.slice().sort((a,b)=>b.score-a.score||a.lane-b.lane),byLane=Object.fromEntries(score.map(x=>[x.lane,x]));
  const fmt=x=>x?x.lane+'号艇 '+apiEsc(names[x.lane-1]):'未判定';
- const dataCount=lastRaceRows.filter(x=>x.exhibition!=null||x.motor2!=null||x.national!=null).length;
- const recentCount=lastRaceRows.filter(x=>playerStatsCache[String(x.registration)]?.starts>0).length;
+ const first=ranked[0],second=ranked[1],third=ranked[2],inner=byLane[1],attack=ranked.find(x=>x.lane>=2)||first;
+ const row=lastRaceRows.find(x=>x.lane===attack.lane)||{},p=playerStatsCache[String(row.registration)]||{},methods=p.methods||{};
+ const methodTotal=Object.values(methods).reduce((a,b)=>a+Number(b||0),0),methodName=Object.entries(methods).sort((a,b)=>b[1]-a[1])[0]?.[0];
+ const labels={'1':'逃げ','2':'差し','3':'まくり','4':'まくり差し','5':'抜き','6':'恵まれ'};
+ const style=attack.lane===2?'差し':attack.lane===3?'まくり／まくり差し':attack.lane===4?'カドからのまくり／まくり差し':'外からの展開突き',gap=attack.score-(inner?.score||0);
+ const dataCount=lastRaceRows.filter(x=>x.exhibition!=null||x.motor2!=null||x.national!=null).length,recentCount=lastRaceRows.filter(x=>playerStatsCache[String(x.registration)]?.starts>0).length;
  const conditions=[$('wind').value!=='不明'?$('wind').value:null,$('windSpeed').value?'風速'+$('windSpeed').value+'m/s':null,$('wave').value?'波高'+$('wave').value+'cm':null].filter(Boolean).join('・')||'水面情報は不足';
- const scenario1=(attack.lane===2?'2号艇の差し':attack.lane>=3?'外枠の攻め':'内枠の先マイ')+' → '+(innerSurvives?'1号艇が先マイで残す形':fmt(survivor)+'が内側で残す形')+' → '+fmt(chaser)+'が3着争い';
- const scenario2='攻めが届かない場合、'+fmt(inner)+'を軸に'+fmt(ranked.find(x=>x.lane!==1))+'が続く展開';
- const scenario3=fmt(attack)+'が攻め切る → '+fmt(survivor)+'・'+fmt(chaser)+'が追走';
- const certainty=dataCount>=4&&recentCount>=4?'出走表・直前データと直近成績を複数参照':'取得データが限られるため、枠順と入力評価の比重が高い';
- const card=(n,title,body)=>'<div class="ticket" style="display:block"><div class="row"><span class="tag">シナリオ '+n+'</span><strong>'+title+'</strong></div><div style="margin-top:8px;font-size:13px;line-height:1.7">'+body+'</div></div>';
- raceScenarioCache={score,names};const visual=renderScenarioVisual(score,names,raceScenarioMode);
- return '<div class="card"><div class="row"><h2>AI展開シミュレーション</h2><span class="tag">展望・仮説</span></div><div class="notice">誰が攻めるか：<b>'+fmt(attack)+'</b> ／ '+apiEsc(attackStyle)+'。<br>誰が残るか：<b>'+fmt(survivor)+'</b>。<br>展開を突く候補：<b>'+fmt(chaser)+'</b>。</div>'+card('本線','想定展開①',scenario1)+card('対抗','想定展開②',scenario2)+card('穴','想定展開③',scenario3)+'<div id="scenarioVisual">'+visual+'</div><h3 style="margin-top:14px">展開判断の根拠</h3><div class="muted">攻め候補は艇別評価の上位（2〜6号艇）を中心に選定。直近30走の決まり手・コース成績、展示・モーター情報、入力した伸び足／回り足評価を参照します。水面：'+apiEsc(conditions)+'。'+apiEsc(certainty)+'。</div><p class="muted" style="margin-bottom:0">これはレース映像を再現する物理シミュレーションではなく、取得データから展開を組み立てるルールベースのAI展望です。進入変化、スタート隊形、選手判断などで結果は変わります。断定ではなく複数シナリオとして参考にしてください。</p></div>';
+ const startText='スリットは艇別評価順に '+ranked.map(x=>x.lane+'号艇').join(' ＞ ')+' を想定。'+fmt(first)+'が先手候補。'+(inner&&inner.score>=first.score-1.5?'1号艇も大きく後手を踏まなければ先マイに持ち込める評価。':'内枠が遅れると、'+fmt(attack)+'の攻めが届く可能性。');
+ const attackText=attack.lane===2?'2号艇は差し場を探す展開。1号艇がターンで流れれば内側を突き、先頭または2番手へ浮上。':attack.lane===3?'3号艇は握って攻める形が中心。まくり切るにはスタートで内に先行することが条件。届かなければまくり差しへ切り替える展開。':attack.lane===4?'4号艇はカドから仕掛ける形。3号艇の動きに乗るか、外を握って攻め切るかが焦点。':'外枠は内の攻めでできた展開を突く形。自力で全艇をのみ込むより、内が競った時の連下浮上を重視。';
+ const firstMark='1マークは'+fmt(attack)+'の仕掛けに対し、'+(inner&&gap<1.5?'1号艇が先マイで応戦。内側を残して先頭争いに加わる形。':'内枠が先マイを狙い、'+fmt(attack)+'が攻め込む形。攻めが決まれば外側にも差し場が生まれる。')+' '+fmt(second)+'が最内または攻め艇の後ろを確保できるかが2着争いの鍵。';
+ const back='バックストレッチでは1マークで前に出た艇が主導権。'+fmt(second)+'と'+fmt(third)+'は先頭の後ろを追走。外を回った艇は距離ロスが出るため、伸び足で差を詰められるかがポイント。';
+ const secondMark='2マークは先行艇が先に回れるかが重要。'+fmt(first)+'が先頭なら押し切りが本線。'+fmt(attack)+'が攻め切った場合は'+fmt(second)+'の差し返し、または'+fmt(third)+'の内残りまで警戒。2周目以降はターンの安定感と競り合いで着順が入れ替わる余地あり。';
+ const risk=(attack.lane>=4?'外枠の攻めは展開待ちの面があり、スタートが揃うと届かない可能性。':attack.lane===3?'3号艇の攻めが不発なら、内枠有利の形に戻りやすい。':'攻め候補が差しに構えると、先頭を脅かすまでに至らない可能性。')+(inner&&gap<1?' 1号艇と攻め候補の評価差が小さく、頭固定は慎重に。':'');
+ const evidence='艇別上位：'+ranked.slice(0,3).map(x=>fmt(x)+'（'+x.points+'/100・'+x.grade+'）').join(' ／ ')+(methodTotal>=3?'。攻め候補の直近1着決まり手最多は「'+(labels[methodName]||'その他')+'」':'')+'。直前情報 '+dataCount+'/6艇、直近成績あり '+recentCount+'/6艇。水面：'+apiEsc(conditions)+'。';
+ const block=(title,body)=>'<div class="ticket" style="display:block"><b style="font-size:14px;letter-spacing:0">'+title+'</b><div style="margin-top:7px;font-size:13px;line-height:1.8;color:#e8e0d1">'+body+'</div></div>';
+ return '<div class="card"><div class="row"><h2>AI展開予想</h2><span class="tag">文章展望</span></div><div class="notice"><b>展開の中心：</b>'+fmt(attack)+' ／ '+style+'を警戒。<br><b>上位候補：</b>'+fmt(first)+' → '+fmt(second)+' → '+fmt(third)+'</div>'+block('① スタート・スリット',startText)+block('② 1マークの攻防',attackText+' '+firstMark)+block('③ バックストレッチ',back)+block('④ 2マーク・最終周回',secondMark)+block('⑤ 崩れるパターン',risk)+'<h3>判断材料</h3><div class="muted">'+evidence+(dataCount>=4&&recentCount>=4?'直前情報と直近成績が比較的そろっています。':'データ不足のため、枠順・入力評価への依存が高い予想です。')+'</div><p class="muted" style="margin-bottom:0">公開データと入力評価から組み立てたルールベースの展開予想です。実際の進入・スタート・選手判断を再現するものではなく、着順を保証しません。</p></div>';
 }
 function generate(){
  const venue=$('aVenue').value,race=$('aRace').value,strategy=$('strategy').value;
@@ -364,13 +333,13 @@ function generate(){
  const comboValues=combos.map(comboStrength),comboMean=comboValues.reduce((a,b)=>a+b,0)/(comboValues.length||1);
  const comboSd=Math.sqrt(comboValues.reduce((a,v)=>a+(v-comboMean)**2,0)/(comboValues.length||1))||1;
  const dataCoverage=lastRaceRows.filter(x=>x.exhibition!=null||x.motor2!=null||x.national!=null).length;
- const confidenceFor=t=>Math.max(30,Math.min(85,Math.round(50+(comboStrength(t)-comboMean)/comboSd*9+(dataReady?8:0)+dataCoverage/6*5)));
+ const confidenceFor=t=>{const i=lastTickets.findIndex(x=>x.join('-')===t.join('-'));return i<0?1:Math.max(1,10-i)}
  const fingerprint=JSON.stringify({venue,race,strategy,ratings,names,stretch:Array.from({length:6},(_,i)=>$('stretch'+(i+1)).value),turn:Array.from({length:6},(_,i)=>$('turn'+(i+1)).value),rows:lastRaceRows,players:playerStatsCache,venueTrend:venueTrendCache});
  const prior=logs.find(x=>x.fingerprint===fingerprint);
  lastTickets=prior?prior.tickets:combos.slice(0,10);
  if(!prior){const id=Date.now(),date=new Date().toLocaleDateString('ja-JP');const rec={id,venue,race,strategy,date,tickets:lastTickets,ratings,names,fingerprint};logs.unshift(rec);logs=logs.slice(0,100);localStorage.setItem('boatLogs',JSON.stringify(logs));}
  const singlePick=lastTickets[0],singleConfidence=singlePick?confidenceFor(singlePick):0;
- $('prediction').innerHTML=`<div class="card"><div class="row"><h2>買い目候補</h2><span class="tag">最大10点</span></div><div class="notice">${dataReady?'直近30走・コース別成績・取得できたモーター／勝率データを加点したルールベース評価です。':'選手分析データが未取得のため、手動評価と枠順を中心にした簡易候補です。先に選手分析ページで直近30走を取得すると成績が反映されます。'} 自信度は候補間の相対評価で、的中確率ではありません。オッズを使った期待値判定・実測的中率による校正は未実装です。</div><div class="card" style="margin:12px 0;border-color:#9b7a3c;background:linear-gradient(135deg,#241d10,#121212)"><div class="row"><span class="gold">AIスイチ候補 · 1点</span><span class="tag">最上位評価</span></div><div style="font-size:32px;font-weight:800;color:var(--gold2);letter-spacing:3px;margin:10px 0">${singlePick?singlePick.join('-'):'—'}</div><div class="row"><div><strong style="font-size:25px;color:var(--gold2)">${singleConfidence}%</strong><br><small class="muted">AI自信度・相対評価</small></div><button class="btn secondary" style="width:auto" onclick="copyText('${singlePick?singlePick.join('-'):''}')">1点コピー</button></div><p class="muted" style="margin-bottom:0">資金を抑えたい場合の候補。自信度が低い場合は無理に購入せず見送り推奨。</p></div><h3>艇別評価順位</h3>${score.slice().sort((a,b)=>b.score-a.score).map(x=>{const row=lastRaceRows.find(r=>r.lane===x.lane);return '<div class="ticket"><div><b>'+x.lane+'号艇 '+apiEsc(names[x.lane-1])+'</b><br><small>'+apiEsc(x.parts)+'</small></div><div style="text-align:right"><strong>'+x.grade+'</strong><br><small>'+x.points+'/100</small></div></div>'}).join('')}<p class="muted">${venue} ${race} · ${strategy}</p><h3>自信度つき買い目候補</h3>${lastTickets.map((t,i)=>`<div class="ticket"><div><small>候補 ${String(i+1).padStart(2,'0')} · 相対評価 ${confidenceFor(t)}%</small><br><b>${t.join('-')}</b></div><button class="btn secondary" style="width:auto;padding:8px 12px" onclick="copyText('${t.join('-')}')">コピー</button></div>`).join('')}<button class="btn" onclick="go('history')">履歴に保存済み · 履歴を見る</button></div>`;
+ $('prediction').innerHTML=`<div class="card"><div class="row"><h2>買い目候補</h2><span class="tag">最大10点</span></div><div class="notice">${dataReady?'直近30走・コース別成績・取得できたモーター／勝率データを加点したルールベース評価です。':'選手分析データが未取得のため、手動評価と枠順を中心にした簡易候補です。先に選手分析ページで直近30走を取得すると成績が反映されます。'} 買い目の1〜10評価は、今回の候補内でのおすすめ順位です。的中確率ではありません。オッズを使った期待値判定・実測的中率による校正は未実装です。</div><div class="card" style="margin:12px 0;border-color:#9b7a3c;background:linear-gradient(135deg,#241d10,#121212)"><div class="row"><span class="gold">AIスイチ候補 · 1点</span><span class="tag">最上位評価</span></div><div style="font-size:32px;font-weight:800;color:var(--gold2);letter-spacing:3px;margin:10px 0">${singlePick?singlePick.join('-'):'—'}</div><div class="row"><div><strong style="font-size:25px;color:var(--gold2)">${singleConfidence}%</strong><br><small class="muted">今回の候補内での相対評価</small></div><button class="btn secondary" style="width:auto" onclick="copyText('${singlePick?singlePick.join('-'):''}')">1点コピー</button></div><p class="muted" style="margin-bottom:0">資金を抑えたい場合の候補。順位が低い候補は無理に買わず、見送りも選択肢です。</p></div><h3>艇別評価順位</h3>${score.slice().sort((a,b)=>b.score-a.score).map(x=>{const row=lastRaceRows.find(r=>r.lane===x.lane);return '<div class="ticket"><div><b>'+x.lane+'号艇 '+apiEsc(names[x.lane-1])+'</b><br><small>'+apiEsc(x.parts)+'</small></div><div style="text-align:right"><strong>'+x.grade+'</strong><br><small>'+x.points+'/100</small></div></div>'}).join('')}<p class="muted">${venue} ${race} · ${strategy}</p><h3>おすすめ順の買い目候補</h3>${lastTickets.map((t,i)=>{const level=['最優先','本命','対抗','有力押さえ','押さえ','押さえ候補','穴候補','大穴','低評価','見送り寄り'][i]||'参考';return `<div class="ticket"><div><small>順位 ${i+1}位 · ${level} · 相対評価 ${confidenceFor(t)}/10</small><br><b>${t.join('-')}</b></div><button class="btn secondary" style="width:auto;padding:8px 12px" onclick="copyText('${t.join('-')}')">コピー</button></div>`}).join('')}<button class="btn" onclick="go('history')">履歴に保存済み · 履歴を見る</button></div>`;
  $('scenarioPrediction').innerHTML=renderRaceScenario(score,names);
 }
 async function scanTodayRaces(){
