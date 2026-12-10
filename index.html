@@ -56,6 +56,8 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
 .api-table th,.api-table td{padding:7px 4px;border-bottom:1px solid #302a1e;text-align:left}
 .api-table th{color:var(--gold2);font-weight:600}.api-table td{color:#e8e0d1}
 .api-scroll{overflow-x:auto}
+
+.raceviz{margin-top:14px;border:1px solid #55452a;border-radius:13px;background:#10100f;padding:12px}.raceviz-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px}.raceviz-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:10px 0}.raceviz-tabs button{border:1px solid #51432a;background:#171717;color:#cfc5b2;border-radius:8px;padding:8px 3px;font-size:10px}.raceviz-tabs button.active{background:#342817;border-color:#c9a45c;color:#f0d99d}.raceviz-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.raceviz-stage{background:#171717;border:1px solid #302a1e;border-radius:10px;padding:8px;min-width:0}.raceviz-stage b{font-size:11px;color:#f0d99d}.raceviz-stage svg{width:100%;height:auto;display:block;margin-top:5px}.raceviz-note{font-size:10px;color:#aaa397;line-height:1.6;margin-top:9px}@media(max-width:380px){.raceviz-grid{grid-template-columns:1fr}.raceviz-tabs button{font-size:9px}}
 </style>
 </head>
 <body>
@@ -111,7 +113,7 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
 <script>
 const venues=['桐生','戸田','江戸川','平和島','多摩川','浜名湖','蒲郡','常滑','津','三国','びわこ','住之江','尼崎','鳴門','丸亀','児島','宮島','徳山','下関','若松','芦屋','福岡','唐津','大村'];
 const laneNames=['白','黒','赤','青','黄','緑'];
-let logs=JSON.parse(localStorage.getItem('boatLogs')||'[]'),results=JSON.parse(localStorage.getItem('boatResults')||'[]'),lastTickets=[],lastRaceRows=[],playerStatsCache={},venueTrendCache={};
+let logs=JSON.parse(localStorage.getItem('boatLogs')||'[]'),results=JSON.parse(localStorage.getItem('boatResults')||'[]'),lastTickets=[],lastRaceRows=[],playerStatsCache={},venueTrendCache={},raceScenarioCache=null,raceScenarioMode='base';
 const $=id=>document.getElementById(id);
 function options(el,arr){$(el).innerHTML=arr.map(x=>`<option>${x}</option>`).join('')}
 ['venueSelect','aVenue'].forEach(id=>options(id,venues));['raceSelect','aRace'].forEach(id=>options(id,Array.from({length:12},(_,i)=>(i+1)+'R')));
@@ -267,6 +269,18 @@ $('aRace').addEventListener('change',()=>{$('raceSelect').value=$('aRace').value
 document.querySelectorAll('#analyze input,#analyze select').forEach(el=>{el.addEventListener('input',saveFormState);el.addEventListener('change',saveFormState)});
 function go(page){if(page==='analyze'){$('aVenue').value=$('venueSelect').value;$('aRace').value=$('raceSelect').value;saveFormState()}document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(page).classList.add('active');document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.page===page|| (page==='ledger'&&x.dataset.page==='history')));if(page==='history')renderHistory();if(page==='ledger')renderLedger();window.scrollTo(0,0)}
 function chooseVenue(v){$('venueSelect').value=v;$('aVenue').value=v;saveFormState();document.querySelectorAll('.venue').forEach(b=>b.classList.toggle('active',b.textContent===v));go('analyze')}
+function setRaceScenario(mode){raceScenarioMode=mode;if(raceScenarioCache)$('scenarioVisual').innerHTML=renderScenarioVisual(raceScenarioCache.score,raceScenarioCache.names,mode)}
+function renderScenarioVisual(score,names,mode='base'){
+ const colors=['#f4f0e8','#222222','#e94b45','#3e7bd6','#f2d83c','#269b68'];
+ const value=score.map(x=>({...x,adjust:x.score+(mode==='lane3'&&x.lane===3?1.8:0)+(mode==='lane4'&&x.lane===4?1.8:0)+(mode==='lane1slow'&&x.lane===1?-2:0)}));
+ const slit=value.slice().sort((a,b)=>b.adjust-a.adjust||a.lane-b.lane),attack=mode==='lane3'?3:mode==='lane4'?4:(slit.find(x=>x.lane>=2)?.lane||2);
+ const one=value.slice().sort((a,b)=>(b.adjust+(b.lane===attack?1.45:0)+(b.lane===1&&mode!=='lane1slow'?.25:0))-(a.adjust+(a.lane===attack?1.45:0)+(a.lane===1&&mode!=='lane1slow'?.25:0))||a.lane-b.lane);
+ const two=value.slice().sort((a,b)=>(b.adjust+Number($('turn'+b.lane)?.value||3)*.18+Number($('stretch'+b.lane)?.value||3)*.12+(b.lane===attack?.55:0))-(a.adjust+Number($('turn'+a.lane)?.value||3)*.18+Number($('stretch'+a.lane)?.value||3)*.12+(a.lane===attack?.55:0))||a.lane-b.lane);
+ const straight=value.slice().sort((a,b)=>(b.adjust+Number($('stretch'+b.lane)?.value||3)*.35+Number($('turn'+b.lane)?.value||3)*.12)-(a.adjust+Number($('stretch'+a.lane)?.value||3)*.35+Number($('turn'+a.lane)?.value||3)*.12)||a.lane-b.lane);
+ const phase=(title,order,desc)=>{const y=lane=>22+(lane-1)*22,x=rank=>34+rank*47,boats=order.map((z,i)=>'<g><circle cx="'+x(i)+'" cy="'+y(z.lane)+'" r="9" fill="'+colors[z.lane-1]+'" stroke="#d4b56d"/><text x="'+x(i)+'" y="'+(y(z.lane)+3.5)+'" text-anchor="middle" font-size="9" font-weight="800" fill="'+(z.lane===2?'#fff':'#111')+'">'+z.lane+'</text></g>').join('');return '<div class="raceviz-stage"><b>'+title+'</b><svg viewBox="0 0 320 160"><rect x="8" y="8" width="304" height="144" rx="8" fill="#0e1718" stroke="#34433d"/><path d="M18 31H302 M18 53H302 M18 75H302 M18 97H302 M18 119H302" stroke="#26342e" stroke-dasharray="3 4"/><path d="M18 12V148" stroke="#d1b16b" stroke-dasharray="3 3"/><text x="20" y="19" font-size="7" fill="#d1b16b">START</text>'+boats+'</svg><div class="raceviz-note">'+desc+'</div></div>'};
+ const tab=(id,label)=>'<button class="'+(mode===id?'active':'')+'" onclick="setRaceScenario(\''+id+'\')">'+label+'</button>',modeText=mode==='lane3'?'3号艇が先行':mode==='lane4'?'4号艇が先行':mode==='lane1slow'?'1号艇がスタート遅れ':'基本想定';
+ return '<div class="raceviz"><div class="raceviz-head"><b style="color:var(--gold2);font-size:13px">隊形ビジュアル予想</b><span class="tag">'+modeText+'</span></div><div class="muted">スリットから1マーク、2マーク、道中までの位置関係</div><div class="raceviz-tabs">'+tab('base','基本')+tab('lane3','3先行')+tab('lane4','4先行')+tab('lane1slow','1遅れ')+'</div><div class="raceviz-grid">'+phase('① スリット予想',slit,'AI評価順をベースにした想定スタート隊形。左ほど先行想定。')+phase('② 1マーク後',one,'攻め候補は'+attack+'号艇。攻めが届くケースを反映。')+phase('③ 2マーク',two,'回り足評価を加味した旋回後の位置関係。')+phase('④ 道中',straight,'伸び足をやや重視した追い上げ・後退の想定。')+'</div><div class="raceviz-note">※実際の艇の軌道や着順を保証しません。ST・進入情報が少ない場合は枠順と総合評価を中心にした簡易モデルです。</div></div>';
+}
 function renderRaceScenario(score,names){
  const ranked=score.slice().sort((a,b)=>b.score-a.score||a.lane-b.lane);
  const byLane=Object.fromEntries(score.map(x=>[x.lane,x]));
@@ -289,7 +303,7 @@ function renderRaceScenario(score,names){
  const scenario3=fmt(attack)+'が攻め切る → '+fmt(survivor)+'・'+fmt(chaser)+'が追走';
  const certainty=dataCount>=4&&recentCount>=4?'出走表・直前データと直近成績を複数参照':'取得データが限られるため、枠順と入力評価の比重が高い';
  const card=(n,title,body)=>'<div class="ticket" style="display:block"><div class="row"><span class="tag">シナリオ '+n+'</span><strong>'+title+'</strong></div><div style="margin-top:8px;font-size:13px;line-height:1.7">'+body+'</div></div>';
- return '<div class="card"><div class="row"><h2>AI展開シミュレーション</h2><span class="tag">展望・仮説</span></div><div class="notice">誰が攻めるか：<b>'+fmt(attack)+'</b> ／ '+apiEsc(attackStyle)+'。<br>誰が残るか：<b>'+fmt(survivor)+'</b>。<br>展開を突く候補：<b>'+fmt(chaser)+'</b>。</div>'+card('本線','想定展開①',scenario1)+card('対抗','想定展開②',scenario2)+card('穴','想定展開③',scenario3)+'<h3 style="margin-top:14px">展開判断の根拠</h3><div class="muted">攻め候補は艇別評価の上位（2〜6号艇）を中心に選定。直近30走の決まり手・コース成績、展示・モーター情報、入力した伸び足／回り足評価を参照します。水面：'+apiEsc(conditions)+'。'+apiEsc(certainty)+'。</div><p class="muted" style="margin-bottom:0">これはレース映像を再現する物理シミュレーションではなく、取得データから展開を組み立てるルールベースのAI展望です。進入変化、スタート隊形、選手判断などで結果は変わります。断定ではなく複数シナリオとして参考にしてください。</p></div>';
+ raceScenarioCache={score,names};const visual=renderScenarioVisual(score,names,raceScenarioMode);\n return '<div class="card"><div class="row"><h2>AI展開シミュレーション</h2><span class="tag">展望・仮説</span></div><div class="notice">誰が攻めるか：<b>'+fmt(attack)+'</b> ／ '+apiEsc(attackStyle)+'。<br>誰が残るか：<b>'+fmt(survivor)+'</b>。<br>展開を突く候補：<b>'+fmt(chaser)+'</b>。</div>'+card('本線','想定展開①',scenario1)+card('対抗','想定展開②',scenario2)+card('穴','想定展開③',scenario3)+'<div id="scenarioVisual">'+visual+'</div><h3 style="margin-top:14px">展開判断の根拠</h3><div class="muted">攻め候補は艇別評価の上位（2〜6号艇）を中心に選定。直近30走の決まり手・コース成績、展示・モーター情報、入力した伸び足／回り足評価を参照します。水面：'+apiEsc(conditions)+'。'+apiEsc(certainty)+'。</div><p class="muted" style="margin-bottom:0">これはレース映像を再現する物理シミュレーションではなく、取得データから展開を組み立てるルールベースのAI展望です。進入変化、スタート隊形、選手判断などで結果は変わります。断定ではなく複数シナリオとして参考にしてください。</p></div>';
 }
 function generate(){
  const venue=$('aVenue').value,race=$('aRace').value,strategy=$('strategy').value;
