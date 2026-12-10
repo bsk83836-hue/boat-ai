@@ -42,7 +42,7 @@ label{display:block;color:var(--muted);font-size:11px;margin:10px 0 6px}
 .lane{width:27px;height:27px;border-radius:6px;display:grid;place-items:center;font-weight:800;color:#111}
 .b1{background:#fff}.b2{background:#222;color:#fff;border:1px solid #777}.b3{background:#e94b45;color:#fff}.b4{background:#3e7bd6;color:#fff}.b5{background:#f2d83c}.b6{background:#269b68;color:#fff}
 .smallinput{padding:9px;font-size:12px;min-height:38px}
-.tabs{position:fixed;bottom:0;left:0;right:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#0d0d0df2;backdrop-filter:blur(15px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);z-index:10}
+.tabs{position:fixed;bottom:0;left:0;right:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#0d0d0df2;backdrop-filter:blur(15px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);z-index:10}
 .tab{background:none;border:0;color:#888;font-size:10px;padding:6px 2px}.tab span{display:block;font-size:18px;margin-bottom:3px}.tab.active{color:var(--gold2)}
 .page{display:none}.page.active{display:block}
 .ticket{padding:12px;border:1px solid var(--line);border-radius:11px;background:#141414;margin:7px 0;display:flex;justify-content:space-between;align-items:center}
@@ -94,6 +94,7 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
   <div id="prediction" class="section"></div>
 </section>
 
+<section id="playerAnalysis" class="page"><div class="muted">RACER TENDENCY ANALYSIS</div><h1>選手分析</h1><p class="muted">選択中のレースに出場する6選手の過去直近30走を分析します。決まり手は、その選手が1着になったレースの決まり手を集計します。</p><div class="notice">結果データが確認できたレースを対象にします。30走未満の場合は取得できた件数を表示します。</div><button class="btn" style="margin-top:12px" id="analyzePlayersBtn" onclick="analyzePlayers30()">直近30走を分析する</button><div id="playerAnalysisStatus" class="api-status">先にAI分析で出走表を自動取得してください。</div><div id="playerAnalysisData"></div></section>
 <section id="history" class="page">
   <div class="muted">PREDICTION LOG</div><h1>予想履歴</h1><p class="muted">作成した候補を端末内に保存します。結果は手入力で記録してください。</p><div id="historyList"></div>
 </section>
@@ -104,11 +105,11 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
 </section>
 <footer>BOAT AI · PERSONAL EDITION<br>予想は不確実です。生活費を使わず、無理のない範囲で。</footer>
 </main>
-<nav class="tabs"><button class="tab active" data-page="home" onclick="go('home')"><span>⌂</span>ホーム</button><button class="tab" data-page="venues" onclick="go('venues')"><span>▦</span>24場</button><button class="tab" data-page="analyze" onclick="go('analyze')"><span>◇</span>AI分析</button><button class="tab" data-page="history" onclick="go('history')"><span>◷</span>履歴・収支</button></nav>
+<nav class="tabs"><button class="tab active" data-page="home" onclick="go('home')"><span>⌂</span>ホーム</button><button class="tab" data-page="venues" onclick="go('venues')"><span>▦</span>24場</button><button class="tab" data-page="analyze" onclick="go('analyze')"><span>◇</span>AI分析</button><button class="tab" data-page="playerAnalysis" onclick="go('playerAnalysis')"><span>♙</span>選手分析</button><button class="tab" data-page="history" onclick="go('history')"><span>◷</span>履歴・収支</button></nav>
 <script>
 const venues=['桐生','戸田','江戸川','平和島','多摩川','浜名湖','蒲郡','常滑','津','三国','びわこ','住之江','尼崎','鳴門','丸亀','児島','宮島','徳山','下関','若松','芦屋','福岡','唐津','大村'];
 const laneNames=['白','黒','赤','青','黄','緑'];
-let logs=JSON.parse(localStorage.getItem('boatLogs')||'[]'),results=JSON.parse(localStorage.getItem('boatResults')||'[]'),lastTickets=[];
+let logs=JSON.parse(localStorage.getItem('boatLogs')||'[]'),results=JSON.parse(localStorage.getItem('boatResults')||'[]'),lastTickets=[],lastRaceRows=[];
 const $=id=>document.getElementById(id);
 function options(el,arr){$(el).innerHTML=arr.map(x=>`<option>${x}</option>`).join('')}
 ['venueSelect','aVenue'].forEach(id=>options(id,venues));['raceSelect','aRace'].forEach(id=>options(id,Array.from({length:12},(_,i)=>(i+1)+'R')));
@@ -138,6 +139,7 @@ async function loadRaceData(){
    if(r.name)$('name'+i).value=r.name;
    rows.push({lane:i,name:r.name||'未取得',rank:rankMap[r.rank_number]||'—',course:p.course_number,exhibition:p.exhibition_time,start:p.start_timing,national:r.national_win_rate,national2:r.national_top_2_percent,national3:r.national_top_3_percent,local:r.local_win_rate,local2:r.local_top_2_percent,local3:r.local_top_3_percent,motor:r.motor_number,motor2:r.motor_top_2_percent,motor3:r.motor_top_3_percent,boat:r.boat_number,boat2:r.boat_top_2_percent,boat3:r.boat_top_3_percent,flying:r.flying_count,late:r.late_count,registration:r.number});
   }
+  lastRaceRows=rows;
   if(preview){
    if(preview.wind_speed!=null)$('windSpeed').value=preview.wind_speed;
    if(preview.wave_height!=null)$('wave').value=preview.wave_height;
