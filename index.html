@@ -304,15 +304,19 @@ function generate(){
  let combos=[];
  for(const a of first)for(const b of second)for(const c of third){if(a!==b&&a!==c&&b!==c)combos.push([a,b,c])}
  // Rank each formation by the weighted strength of its first, second and third place candidates.
- combos.sort((x,y)=>{
-  const total=t=>scoreByLane[t[0]]*0.52+scoreByLane[t[1]]*0.30+scoreByLane[t[2]]*0.18;
-  return total(y)-total(x)||x[0]-y[0]||x[1]-y[1]||x[2]-y[2];
- });
+ const comboStrength=t=>scoreByLane[t[0]]*0.52+scoreByLane[t[1]]*0.30+scoreByLane[t[2]]*0.18;
+ combos.sort((x,y)=>comboStrength(y)-comboStrength(x)||x[0]-y[0]||x[1]-y[1]||x[2]-y[2]);
+ // これは実測的中確率ではなく、候補同士を比較するための相対評価。
+ const comboValues=combos.map(comboStrength),comboMean=comboValues.reduce((a,b)=>a+b,0)/(comboValues.length||1);
+ const comboSd=Math.sqrt(comboValues.reduce((a,v)=>a+(v-comboMean)**2,0)/(comboValues.length||1))||1;
+ const dataCoverage=lastRaceRows.filter(x=>x.exhibition!=null||x.motor2!=null||x.national!=null).length;
+ const confidenceFor=t=>Math.max(30,Math.min(85,Math.round(50+(comboStrength(t)-comboMean)/comboSd*9+(dataReady?8:0)+dataCoverage/6*5)));
  const fingerprint=JSON.stringify({venue,race,strategy,ratings,names,stretch:Array.from({length:6},(_,i)=>$('stretch'+(i+1)).value),turn:Array.from({length:6},(_,i)=>$('turn'+(i+1)).value),rows:lastRaceRows,players:playerStatsCache,venueTrend:venueTrendCache});
  const prior=logs.find(x=>x.fingerprint===fingerprint);
  lastTickets=prior?prior.tickets:combos.slice(0,10);
  if(!prior){const id=Date.now(),date=new Date().toLocaleDateString('ja-JP');const rec={id,venue,race,strategy,date,tickets:lastTickets,ratings,names,fingerprint};logs.unshift(rec);logs=logs.slice(0,100);localStorage.setItem('boatLogs',JSON.stringify(logs));}
- $('prediction').innerHTML=`<div class="card"><div class="row"><h2>買い目候補</h2><span class="tag">最大10点</span></div><div class="notice">${dataReady?'直近30走・コース別成績・取得できたモーター／勝率データを加点したルールベース評価です。':'選手分析データが未取得のため、手動評価と枠順を中心にした簡易候補です。先に選手分析ページで直近30走を取得すると成績が反映されます。'} オッズ・展示タイムの細かな比較や実測的中率による学習はまだ未実装です。</div><h3>艇別評価順位</h3>${score.slice().sort((a,b)=>b.score-a.score).map(x=>{const row=lastRaceRows.find(r=>r.lane===x.lane);return '<div class="ticket"><div><b>'+x.lane+'号艇 '+apiEsc(names[x.lane-1])+'</b><br><small>'+apiEsc(x.parts)+'</small></div><div style="text-align:right"><strong>'+x.grade+'</strong><br><small>'+x.points+'/100</small></div></div>'}).join('')}<p class="muted">${venue} ${race} · ${strategy}</p>${lastTickets.map((t,i)=>`<div class="ticket"><div><small>候補 ${String(i+1).padStart(2,'0')}</small><br><b>${t.join('-')}</b></div><button class="btn secondary" style="width:auto;padding:8px 12px" onclick="copyText('${t.join('-')}')">コピー</button></div>`).join('')}<button class="btn" onclick="go('history')">履歴に保存済み · 履歴を見る</button></div>`;
+ const singlePick=lastTickets[0],singleConfidence=singlePick?confidenceFor(singlePick):0;
+ $('prediction').innerHTML=`<div class="card"><div class="row"><h2>買い目候補</h2><span class="tag">最大10点</span></div><div class="notice">${dataReady?'直近30走・コース別成績・取得できたモーター／勝率データを加点したルールベース評価です。':'選手分析データが未取得のため、手動評価と枠順を中心にした簡易候補です。先に選手分析ページで直近30走を取得すると成績が反映されます。'} 自信度は候補間の相対評価で、的中確率ではありません。オッズを使った期待値判定・実測的中率による校正は未実装です。</div><div class="card" style="margin:12px 0;border-color:#9b7a3c;background:linear-gradient(135deg,#241d10,#121212)"><div class="row"><span class="gold">AIスイチ候補 · 1点</span><span class="tag">最上位評価</span></div><div style="font-size:32px;font-weight:800;color:var(--gold2);letter-spacing:3px;margin:10px 0">${singlePick?singlePick.join('-'):'—'}</div><div class="row"><div><strong style="font-size:25px;color:var(--gold2)">${singleConfidence}%</strong><br><small class="muted">AI自信度・相対評価</small></div><button class="btn secondary" style="width:auto" onclick="copyText('${singlePick?singlePick.join('-'):''}')">1点コピー</button></div><p class="muted" style="margin-bottom:0">資金を抑えたい場合の候補。自信度が低い場合は無理に購入せず見送り推奨。</p></div><h3>艇別評価順位</h3>${score.slice().sort((a,b)=>b.score-a.score).map(x=>{const row=lastRaceRows.find(r=>r.lane===x.lane);return '<div class="ticket"><div><b>'+x.lane+'号艇 '+apiEsc(names[x.lane-1])+'</b><br><small>'+apiEsc(x.parts)+'</small></div><div style="text-align:right"><strong>'+x.grade+'</strong><br><small>'+x.points+'/100</small></div></div>'}).join('')}<p class="muted">${venue} ${race} · ${strategy}</p><h3>自信度つき買い目候補</h3>${lastTickets.map((t,i)=>`<div class="ticket"><div><small>候補 ${String(i+1).padStart(2,'0')} · 相対評価 ${confidenceFor(t)}%</small><br><b>${t.join('-')}</b></div><button class="btn secondary" style="width:auto;padding:8px 12px" onclick="copyText('${t.join('-')}')">コピー</button></div>`).join('')}<button class="btn" onclick="go('history')">履歴に保存済み · 履歴を見る</button></div>`;
 }
 async function scanTodayRaces(){
  const btn=$('todayRadarBtn'),out=$('todayRadar');btn.disabled=true;btn.textContent='全国のレースを確認中…';out.innerHTML='<div class="api-status">公開データを取得しています。展示情報がまだ出ていないレースは判定対象外になります。</div>';
