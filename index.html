@@ -401,8 +401,8 @@ async function loadRaceOdds(){
  try{
   const res=await fetch('https://lamrongol.github.io/BoatraceOdds/v3/today.json',{cache:'no-store'});
   if(!res.ok)throw new Error('オッズデータ未公開（HTTP '+res.status+'）');
-  const data=await res.json(),sid=apiStadiumNumbers[$('aVenue').value],rn=String(parseInt($('aRace').value,10));
-  const race=data?.programs?.stadiums?.[sid]?.races?.[rn],odds=race?.odds?.trifecta;
+  const data=await res.json(),sid=Number(apiStadiumNumbers[$('aVenue').value]),rn=Number.parseInt($('aRace').value,10);
+  const race=Array.isArray(data?.odds)?data.odds.find(x=>Number(x.stadium_number)===sid&&Number(x.number)===rn):null,odds=race?.trifecta_odds;
   if(!odds)throw new Error('選択レースのオッズがまだ配信されていません。');
   const rows=lastTickets.map(t=>({ticket:t.join('-'),odds:Number(odds?.[String(t[0])]?.[String(t[1])]?.[String(t[2])])})).filter(x=>Number.isFinite(x.odds)&&x.odds>0).sort((a,b)=>a.odds-b.odds);
   const now=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
