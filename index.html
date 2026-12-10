@@ -139,7 +139,7 @@ async function loadRaceData(){
    if(r.name)$('name'+i).value=r.name;
    rows.push({lane:i,name:r.name||'未取得',rank:rankMap[r.rank_number]||'—',course:p.course_number,exhibition:p.exhibition_time,start:p.start_timing,national:r.national_win_rate,national2:r.national_top_2_percent,national3:r.national_top_3_percent,local:r.local_win_rate,local2:r.local_top_2_percent,local3:r.local_top_3_percent,motor:r.motor_number,motor2:r.motor_top_2_percent,motor3:r.motor_top_3_percent,boat:r.boat_number,boat2:r.boat_top_2_percent,boat3:r.boat_top_3_percent,flying:r.flying_count,late:r.late_count,registration:r.number});
   }
-  lastRaceRows=rows;playerStatsCache={};venueTrendCache={};
+  lastRaceRows=rows;playerStatsCache={};
   if(preview){
    if(preview.wind_speed!=null)$('windSpeed').value=preview.wind_speed;
    if(preview.wave_height!=null)$('wave').value=preview.wave_height;
@@ -191,8 +191,9 @@ async function analyzePlayers30(){
       const result=race?.result;if(!result)continue;
       for(const r of Object.values(result.racers||{})){
        const place=Number(r.place_number),course=Number(r.course_number);
-       if(String(sid)===String(apiStadiumNumbers[$('aVenue').value])&&course>=1&&course<=6&&place>=1&&place<=6){
-        const v=venueTrendCache[course]||(venueTrendCache[course]={starts:0,wins:0,top3:0});
+       if(course>=1&&course<=6&&place>=1&&place<=6){
+        const byCourse=venueTrendCache[String(sid)]||(venueTrendCache[String(sid)]={});
+        const v=byCourse[course]||(byCourse[course]={starts:0,wins:0,top3:0});
         v.starts++;if(place===1)v.wins++;if(place<=3)v.top3++;
        }
        const id=String(r.number??'');if(!stats[id]||stats[id].length>=30)continue;
@@ -254,7 +255,7 @@ function generate(){
   if(Number.isFinite(motor3)&&row.motor3!=null){value+=(motor3-45)*0.012;}
   if(Number.isFinite(national)&&row.national!=null){const n=(national-5.5)*0.12;value+=n;parts.push('全国勝率 '+(n>=0?'+':'')+n.toFixed(2));}
   if(Number.isFinite(local)&&row.local!=null){value+=(local-5.5)*0.08;}
-  const venueCourse=Number(row.course)||lane,vt=venueTrendCache[venueCourse];
+  const venueCourse=Number(row.course)||lane,vt=venueTrendCache[String(apiStadiumNumbers[venue])]?.[venueCourse];
   if(vt&&vt.starts>=12){const venueAdj=(vt.top3/vt.starts-0.5)*1.1+(vt.wins/vt.starts-0.16)*0.7;value+=venueAdj;parts.push('当地'+venueCourse+'コース傾向 '+(venueAdj>=0?'+':'')+venueAdj.toFixed(2));}
   return {lane,score:value,parts:parts.join(' / ')||'手動評価・枠順中心'};
  });
