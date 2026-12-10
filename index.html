@@ -265,7 +265,7 @@ $('raceSelect').addEventListener('change',()=>{$('aRace').value=$('raceSelect').
 $('aRace').addEventListener('change',()=>{$('raceSelect').value=$('aRace').value;saveFormState()});
 document.querySelectorAll('#analyze input,#analyze select').forEach(el=>{el.addEventListener('input',saveFormState);el.addEventListener('change',saveFormState)});
 function go(page){if(page==='analyze'){$('aVenue').value=$('venueSelect').value;$('aRace').value=$('raceSelect').value;saveFormState()}document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(page).classList.add('active');document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.page===page|| (page==='ledger'&&x.dataset.page==='history')));if(page==='history')renderHistory();if(page==='ledger')renderLedger();window.scrollTo(0,0)}
-function chooseVenue(v){$('venueSelect').value=v;$('aVenue').value=v;document.querySelectorAll('.venue').forEach(b=>b.classList.toggle('active',b.textContent===v));go('analyze')}
+function chooseVenue(v){$('venueSelect').value=v;$('aVenue').value=v;saveFormState();document.querySelectorAll('.venue').forEach(b=>b.classList.toggle('active',b.textContent===v));go('analyze')}
 function generate(){
  const venue=$('aVenue').value,race=$('aRace').value,strategy=$('strategy').value;
  const ratings=Array.from({length:6},(_,i)=>Number($('rating'+(i+1)).value));
