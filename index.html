@@ -206,7 +206,7 @@ async function analyzePlayers30(){
    const valid=all.filter(z=>z.place>=1&&z.place<=6),wins=valid.filter(z=>z.place===1);
    const course=Number(x.course)||x.lane,courseRows=valid.filter(z=>z.course===course);
    const methods={};wins.forEach(z=>{if(z.technique)methods[z.technique]=(methods[z.technique]||0)+1});
-   playerStatsCache[String(x.registration)]={starts:all.length,winRate:valid.length?wins.length/valid.length:null,top2Rate:valid.length?valid.filter(z=>z.place<=2).length/valid.length:null,top3Rate:valid.length?valid.filter(z=>z.place<=3).length/valid.length:null,courseStarts:courseRows.length,courseWinRate:courseRows.length?courseRows.filter(z=>z.place===1).length/courseRows.length:null,courseTop3Rate:courseRows.length?courseRows.filter(z=>z.place<=3).length/courseRows.length:null,methods};
+   playerStatsCache[String(x.registration)]={starts:all.length,validStarts:valid.length,winRate:valid.length?wins.length/valid.length:null,top2Rate:valid.length?valid.filter(z=>z.place<=2).length/valid.length:null,top3Rate:valid.length?valid.filter(z=>z.place<=3).length/valid.length:null,courseStarts:courseRows.length,courseWinRate:courseRows.length?courseRows.filter(z=>z.place===1).length/courseRows.length:null,courseTop3Rate:courseRows.length?courseRows.filter(z=>z.place<=3).length/courseRows.length:null,methods};
   });
   const methodNames={1:'逃げ',2:'差し',3:'まくり',4:'まくり差し',5:'抜き',6:'恵まれ'};
   const pct=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
@@ -243,7 +243,7 @@ function generate(){
  let score=ratings.map((r,i)=>{
   const lane=i+1,row=lastRaceRows.find(x=>x.lane===lane)||{},p=playerStatsCache[String(row.registration)]||{};
   let value=r*0.45+(lane===1?0.25:0)+(lane>=4?0.08:0),parts=[];
-  if(p.starts){const w=p.winRate??0,t=p.top3Rate??0;const recent=(w-0.15)*2.2+(t-0.45)*1.1;value+=recent;parts.push('直近30走 '+(recent>=0?'+':'')+recent.toFixed(2));}
+  if(p.validStarts>=5){const w=p.winRate??0,t=p.top3Rate??0;const recent=(w-0.15)*2.2+(t-0.45)*1.1;value+=recent;parts.push('直近30走 '+(recent>=0?'+':'')+recent.toFixed(2));}
   if(p.courseStarts>=2){const c=(p.courseWinRate??0)*1.4+((p.courseTop3Rate??0)-0.5)*0.8;value+=c;parts.push('当該コース '+(c>=0?'+':'')+c.toFixed(2));}
   const motor2=Number(row.motor2),motor3=Number(row.motor3),national=Number(row.national),local=Number(row.local);
   if(Number.isFinite(motor2)&&row.motor2!=null){const m=(motor2-30)*0.025;value+=m;parts.push('モーター '+(m>=0?'+':'')+m.toFixed(2));}
