@@ -243,7 +243,28 @@ async function analyzePlayers30(){
 
 function buildBoats(){ $('boats').innerHTML=Array.from({length:6},(_,i)=>`<div class="boatrow"><div class="lane b${i+1}">${i+1}</div><input class="smallinput" id="name${i+1}" placeholder="選手名（任意）"><select class="smallinput" id="rating${i+1}"><option value="3">総合 3</option><option value="1">総合 1</option><option value="2">総合 2</option><option value="4">総合 4</option><option value="5">総合 5</option></select></div><div class="fieldgrid" style="margin:0 0 10px 36px"><div><label>伸び足（目視評価）</label><select class="smallinput" id="stretch${i+1}"><option value="3">普通</option><option value="1">かなり弱い</option><option value="2">弱め</option><option value="4">良い</option><option value="5">かなり良い</option></select></div><div><label>回り足（目視評価）</label><select class="smallinput" id="turn${i+1}"><option value="3">普通</option><option value="1">かなり弱い</option><option value="2">弱め</option><option value="4">良い</option><option value="5">かなり良い</option></select></div></div>`).join('')}
 buildBoats();
-function go(page){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(page).classList.add('active');document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.page===page|| (page==='ledger'&&x.dataset.page==='history')));if(page==='history')renderHistory();if(page==='ledger')renderLedger();window.scrollTo(0,0)}
+// ホームとAI分析の会場・レース選択を常に同期し、入力内容を端末に保存する。
+const formStateKey='boatAiFormStateV1';
+function saveFormState(){
+ const ids=['venueSelect','raceSelect','aVenue','aRace','wind','windSpeed','wave','exhibition','strategy',...Array.from({length:6},(_,i)=>['name','rating','stretch','turn'].map(k=>k+(i+1))).flat()];
+ const state={};ids.forEach(id=>{const el=$(id);if(el)state[id]=el.value});
+ try{localStorage.setItem(formStateKey,JSON.stringify(state))}catch(_){}
+}
+function restoreFormState(){
+ try{
+  const state=JSON.parse(localStorage.getItem(formStateKey)||'{}');
+  Object.entries(state).forEach(([id,value])=>{const el=$(id);if(el&&value!=null)el.value=value});
+ }catch(_){}
+ $('aVenue').value=$('venueSelect').value;
+ $('aRace').value=$('raceSelect').value;
+}
+restoreFormState();
+$('venueSelect').addEventListener('change',()=>{$('aVenue').value=$('venueSelect').value;saveFormState()});
+$('aVenue').addEventListener('change',()=>{$('venueSelect').value=$('aVenue').value;saveFormState()});
+$('raceSelect').addEventListener('change',()=>{$('aRace').value=$('raceSelect').value;saveFormState()});
+$('aRace').addEventListener('change',()=>{$('raceSelect').value=$('aRace').value;saveFormState()});
+document.querySelectorAll('#analyze input,#analyze select').forEach(el=>{el.addEventListener('input',saveFormState);el.addEventListener('change',saveFormState)});
+function go(page){if(page==='analyze'){$('aVenue').value=$('venueSelect').value;$('aRace').value=$('raceSelect').value;saveFormState()}document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(page).classList.add('active');document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.page===page|| (page==='ledger'&&x.dataset.page==='history')));if(page==='history')renderHistory();if(page==='ledger')renderLedger();window.scrollTo(0,0)}
 function chooseVenue(v){$('venueSelect').value=v;$('aVenue').value=v;document.querySelectorAll('.venue').forEach(b=>b.classList.toggle('active',b.textContent===v));go('analyze')}
 function generate(){
  const venue=$('aVenue').value,race=$('aRace').value,strategy=$('strategy').value;
