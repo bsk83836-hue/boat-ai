@@ -81,8 +81,9 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
   <div class="section"><h2>水面コンディション</h2><div class="fieldgrid"><div><label>風向</label><select id="wind"><option>不明</option><option>向かい風</option><option>追い風</option><option>横風</option><option>無風</option></select></div><div><label>風速 m/s</label><input id="windSpeed" type="number" min="0" max="20" placeholder="例：3"></div><div><label>波高 cm</label><input id="wave" type="number" min="0" max="100" placeholder="例：4"></div><div><label>展示の印象</label><select id="exhibition"><option>未確認</option><option>1号艇が良い</option><option>内枠が良い</option><option>外枠が良い</option><option>差が小さい</option></select></div></div></div>
 
   <div class="api-panel">
-    <div class="row"><h2 style="margin:0">出走表・直前情報を自動取得</h2><span class="pill">API</span></div>
-    <p class="muted">公開データから選手名・級別・展示情報などを読み込みます。</p>
+    <div class="row"><h2 style="margin:0">出走表・モーター情報を自動取得</h2><span class="pill">API</span></div>
+    <p class="muted">公開データから選手名・全国／当地勝率・モーター番号と連対率・ボート番号と連対率・展示情報を読み込みます。</p>
+    <div class="api-status" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0"><strong style="color:var(--gold2)">モーター情報・選手成績</strong><br>下の「選択中のレースを自動取得」を押すと、この欄の下に取得結果が表示されます。</div>
     <button class="btn" id="loadApiBtn" onclick="loadRaceData()">↻　選択中のレースを自動取得</button>
     <div id="apiStatus" class="api-status">競艇場とレースを選び、ボタンを押してください。</div>
     <div id="apiData"></div>
