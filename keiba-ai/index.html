@@ -6,46 +6,50 @@
 <link rel="manifest" href="./manifest.webmanifest"><title>KEIBA AI | JRA</title>
 <style>
 :root{--bg:#08090b;--panel:#141518;--gold:#d7b45a;--muted:#9b9b9b;--line:#383126}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#242017 0,#08090b 52%);color:#f4f0e7;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;padding:0 14px 50px}
-header{padding:27px 4px 18px;text-align:center;border-bottom:1px solid var(--line)}.logo{letter-spacing:5px;color:var(--gold);font-size:12px}.brand{font-family:Georgia,serif;font-size:34px;letter-spacing:3px;margin:7px 0}.sub{font-size:11px;color:#aaa;letter-spacing:2px}
-h2{font-size:15px;color:var(--gold);letter-spacing:1px;margin:0 0 13px}.card{background:linear-gradient(145deg,#191a1d,#101113);border:1px solid var(--line);border-radius:15px;padding:16px;margin:15px 0;box-shadow:0 8px 24px #0005}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.field label{display:block;color:#aaa;font-size:11px;margin-bottom:6px}.field input,.field select{width:100%;background:#090a0c;border:1px solid #49402d;border-radius:8px;color:#fff;padding:11px;font-size:14px;min-width:0}
-button{background:linear-gradient(110deg,#b58b35,#f0d68a);color:#17130a;border:0;border-radius:10px;padding:14px 16px;font-weight:800;font-size:14px;width:100%;margin-top:12px}
-.secondary{background:#242321;color:var(--gold);border:1px solid #66532c}.hint{font-size:11px;color:#999;line-height:1.6}.runner{display:grid;grid-template-columns:34px 1fr 70px 70px;gap:7px;align-items:center;margin:8px 0}.gate{height:34px;border-radius:6px;display:grid;place-items:center;color:#111;font-weight:900}.runner input{min-width:0;width:100%;background:#090a0c;border:1px solid #49402d;border-radius:7px;padding:9px;color:#fff;font-size:12px}.runner small{font-size:10px;color:#999}
-.result{border:1px solid #5b4823;background:#17150f;border-radius:10px;padding:13px;margin:9px 0}.rank{color:var(--gold);font-size:12px}.horse{font-size:18px;font-weight:800;margin:4px 0}.score{font-size:12px;color:#bbb}.pill{display:inline-block;border:1px solid #68562e;color:#e3c36e;padding:4px 8px;border-radius:99px;font-size:10px;margin-right:5px}
-footer{text-align:center;color:#777;font-size:10px;margin-top:25px;line-height:1.7}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#242017 0,#08090b 52%);color:#f4f0e7;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;padding:0 13px 48px}
+header{padding:25px 4px 17px;text-align:center;border-bottom:1px solid var(--line)}.logo{letter-spacing:5px;color:var(--gold);font-size:11px}.brand{font-family:Georgia,serif;font-size:33px;letter-spacing:3px;margin:7px 0}.sub{font-size:10px;color:#aaa;letter-spacing:2px}
+h2{font-size:14px;color:var(--gold);letter-spacing:1px;margin:0 0 13px}.card{background:linear-gradient(145deg,#191a1d,#101113);border:1px solid var(--line);border-radius:15px;padding:15px;margin:14px 0;box-shadow:0 8px 24px #0005}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.field label,.horse-field label{display:block;color:#aaa;font-size:10px;margin-bottom:5px}.field input,.field select,.horse-field input,.horse-field select{width:100%;background:#090a0c;border:1px solid #49402d;border-radius:8px;color:#fff;padding:10px 8px;font-size:13px;min-width:0}
+button{background:linear-gradient(110deg,#b58b35,#f0d68a);color:#17130a;border:0;border-radius:10px;padding:13px 14px;font-weight:800;font-size:13px;width:100%;margin-top:10px}
+.secondary{background:#242321;color:var(--gold);border:1px solid #66532c}.hint{font-size:10px;color:#999;line-height:1.65}.horse-card{border:1px solid #393329;border-radius:11px;padding:10px;margin:9px 0;background:#101113}.horse-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}.gate{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;color:#111;font-weight:900;flex-shrink:0}.horse-title{font-size:12px;color:#d7b45a;font-weight:700}.horse-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.result{border:1px solid #5b4823;background:#17150f;border-radius:10px;padding:12px;margin:9px 0}.rank{color:var(--gold);font-size:10px}.horse{font-size:17px;font-weight:800;margin:4px 0}.score{font-size:11px;color:#bbb;line-height:1.6}.pill{display:inline-block;border:1px solid #68562e;color:#e3c36e;padding:4px 8px;border-radius:99px;font-size:10px;margin:0 4px 5px 0}
+footer{text-align:center;color:#777;font-size:10px;margin-top:24px;line-height:1.7}
 </style></head>
 <body>
 <header><div class="logo">JAPAN RACING ANALYSIS</div><div class="brand">KEIBA AI</div><div class="sub">CENTRAL RACING • BLACK & GOLD</div></header>
-<section class="card"><h2>RACE SELECT</h2><div class="grid">
+<section class="card"><h2>RACE SELECT / レース設定</h2><div class="grid">
 <div class="field"><label>開催日</label><input id="date" type="date"></div>
 <div class="field"><label>競馬場</label><select id="venue"><option>東京</option><option>中山</option><option>阪神</option><option>京都</option><option>中京</option><option>新潟</option><option>福島</option><option>小倉</option><option>札幌</option><option>函館</option></select></div>
 <div class="field"><label>レース</label><select id="race"></select></div>
-<div class="field"><label>距離（m）</label><input id="distance" type="number" value="1600"></div>
+<div class="field"><label>距離（m）</label><input id="distance" type="number" value="1600" step="100"></div>
 <div class="field"><label>芝・ダート</label><select id="surface"><option>芝</option><option>ダート</option></select></div>
 <div class="field"><label>馬場状態</label><select id="going"><option>良</option><option>稍重</option><option>重</option><option>不良</option></select></div>
-</div></section>
-<section class="card"><h2>HORSE DATA / 出走馬入力</h2><p class="hint">まずは出走馬情報を入力して分析する試作版。馬名・単勝オッズ・近走評価（1〜10）を入力。空欄の馬は分析対象外。</p>
-<div id="runners"></div><button class="secondary" id="add">＋ 出走馬を追加</button><button id="analyze">AIレース分析を実行</button></section>
-<section id="output" class="card" hidden><h2>AI ANALYSIS RESULT</h2><div id="verdict"></div><div id="picks"></div><p class="hint">表示スコアは入力情報に基づく試作評価で、的中確率・期待値を保証するものではありません。オッズや情報が未入力の場合は精度が下がります。</p></section>
-<section class="card"><h2>COMING NEXT</h2><div class="hint">次の開発段階：JRA出馬表・馬柱の自動取得／調教・馬体重／展開シミュレーション／オッズ比較／レース結果照合と回収率記録。データ提供元の利用条件と取得可否を確認しながら接続します。</div></section>
-<footer>KEIBA AI • JRA CENTRAL RACING<br>予想は参考情報です。無理のない範囲で利用し、見送りも選択肢に。</footer>
+</div><p class="hint">入力内容はこの端末内に自動保存されます。別の端末とは同期されません。</p></section>
+<section class="card"><h2>HORSE DATA / 出走馬データ</h2><p class="hint">馬名・単勝オッズ・近走評価は必須ではありません。分かる項目だけ入力してね。評価は入力データを使った参考スコアで、的中確率ではありません。</p>
+<div id="runners"></div><button class="secondary" id="add">＋ 出走馬を追加</button><button id="analyze">AIレース分析を実行</button><button class="secondary" id="clear">入力をクリア</button></section>
+<section id="output" class="card" hidden><h2>AI ANALYSIS RESULT</h2><div id="verdict"></div><div id="picks"></div><p class="hint">スコアは入力内容に基づく比較用の目安です。勝率・期待値・的中を保証しません。情報不足なら見送りも有効な判断です。</p></section>
+<section class="card"><h2>FREE DEVELOPMENT / 開発方針</h2><div class="hint">現在は手入力データを分析する無料版です。今後は利用条件を確認できた無料データのみを対象に、開催・出馬表の取得方法を検討します。有料APIや月額サービスは接続しません。公式サイトの情報も、閲覧可能であることと自動取得・再利用が許可されていることは別なので、規約を確認してから対応します。</div></section>
+<footer>KEIBA AI • JRA CENTRAL RACING<br>予想は参考情報です。生活費を使わず、無理のない範囲で。購入しない「見送り」も選択肢です。</footer>
 <script>
-const $=id=>document.getElementById(id);const gateColors=['#fff','#111','#c33','#2878c8','#e6c52d','#27944d'];
+const $=id=>document.getElementById(id), colors=['#fff','#111','#c33','#2878c8','#e6c52d','#27944d'];
 for(let i=1;i<=12;i++)$('race').add(new Option(i+'R',i));
 let count=18;
-function addRunner(n){const row=document.createElement('div');row.className='runner';row.innerHTML='<div class="gate" style="background:'+gateColors[Math.min(5,Math.floor((n-1)/3))]+'">'+n+'</div><input class="name" placeholder="馬名"><input class="odds" type="number" min="1" step=".1" placeholder="単勝"><input class="form" type="number" min="1" max="10" placeholder="近走1-10">';$('runners').append(row)}
-for(let i=1;i<=18;i++)addRunner(i);
-$('add').onclick=()=>{if(count>=18)return;addRunner(++count)};
-$('date').value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+function card(n){const d=document.createElement('div');d.className='horse-card';d.dataset.no=n;d.innerHTML='<div class="horse-head"><div class="gate" style="background:'+colors[Math.min(5,Math.floor((n-1)/3))]+'">'+n+'</div><div class="horse-title">HORSE '+n+'</div></div><div class="horse-grid"><div class="horse-field"><label>馬名</label><input class="name" placeholder="馬名"></div><div class="horse-field"><label>騎手</label><input class="jockey" placeholder="騎手名"></div><div class="horse-field"><label>単勝オッズ</label><input class="odds" type="number" min="1" step=".1" placeholder="例 5.2"></div><div class="horse-field"><label>近走評価（1〜10）</label><input class="form" type="number" min="1" max="10" placeholder="例 8"></div><div class="horse-field"><label>距離・コース適性</label><select class="fit"><option value="">未入力</option><option value="10">高い</option><option value="7">普通</option><option value="3">低い</option></select></div><div class="horse-field"><label>脚質</label><select class="style"><option value="">未入力</option><option>逃げ</option><option>先行</option><option>差し</option><option>追込</option></select></div></div>';d.querySelectorAll('input,select').forEach(el=>el.addEventListener('change',save));d.querySelectorAll('input').forEach(el=>el.addEventListener('input',save));$('runners').append(d)}
+for(let i=1;i<=18;i++)card(i);
+function snapshot(){return {date:$('date').value,venue:$('venue').value,race:$('race').value,distance:$('distance').value,surface:$('surface').value,going:$('going').value,count,rows:[...document.querySelectorAll('.horse-card')].map(c=>Object.fromEntries(['name','jockey','odds','form','fit','style'].map(k=>[k,c.querySelector('.'+k).value])))}}
+function save(){try{localStorage.setItem('keiba-ai-data',JSON.stringify(snapshot()))}catch(e){}}
+function restore(){try{const s=JSON.parse(localStorage.getItem('keiba-ai-data')||'null');if(!s)return;['date','venue','race','distance','surface','going'].forEach(k=>{if(s[k]!=null)$(k).value=s[k]});if(s.count>18){while(count<s.count){card(++count)}};(s.rows||[]).forEach((row,i)=>{const c=document.querySelectorAll('.horse-card')[i];if(c)Object.entries(row).forEach(([k,v])=>{const el=c.querySelector('.'+k);if(el)el.value=v})})}catch(e){}}
+$('date').value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);restore();
+['date','venue','race','distance','surface','going'].forEach(k=>$(k).addEventListener('change',save));
+$('add').onclick=()=>{if(count>=18)return alert('最大18頭まで追加できます');card(++count);save()};
+$('clear').onclick=()=>{if(!confirm('入力内容をすべて消去する？'))return;localStorage.removeItem('keiba-ai-data');location.reload()};
 $('analyze').onclick=()=>{
- const horses=[...document.querySelectorAll('.runner')].map((r,i)=>({gate:i+1,name:r.querySelector('.name').value.trim(),odds:Number(r.querySelector('.odds').value),form:Number(r.querySelector('.form').value)})).filter(x=>x.name);
+ const horses=[...document.querySelectorAll('.horse-card')].map((c,i)=>({gate:i+1,...Object.fromEntries(['name','jockey','odds','form','fit','style'].map(k=>[k,c.querySelector('.'+k).value.trim()]))})).filter(h=>h.name);
  if(horses.length<2){alert('馬名を2頭以上入力してね');return}
- const scored=horses.map(h=>{const form=Number.isFinite(h.form)&&h.form>0?Math.min(10,h.form):5;const odds=h.odds>0?Math.max(0,Math.min(20,12-Math.log(h.odds)*2)):5;return {...h,score:Math.round((form*7+odds*3)*10)/10}}).sort((a,b)=>b.score-a.score||a.gate-b.gate);
- const top=scored[0],gap=scored[0].score-scored[1].score;const verdict=gap>=12?'軸候補':gap>=5?'相手拮抗':'混戦・見送りも検討';
- $('verdict').innerHTML='<div class="pill">'+$('venue').value+' '+$('race').value+'R</div><div class="pill">'+$('distance').value+'m '+$('surface').value+'</div><div class="result"><div class="rank">AI FIRST PICK</div><div class="horse">'+top.gate+'番 '+top.name+'</div><div class="score">評価スコア '+top.score+' / 100相当</div><strong>'+verdict+'</strong></div>';
- $('picks').innerHTML=scored.slice(0,5).map((h,i)=>'<div class="result"><div class="rank">RANK '+(i+1)+'</div><b>'+h.gate+'番 '+h.name+'</b><div class="score">評価 '+h.score+'　単勝 '+(h.odds||'未入力')+'倍</div></div>').join('');
- $('output').hidden=false;$('output').scrollIntoView({behavior:'smooth'});
+ const scored=horses.map(h=>{const form=h.form?Math.max(1,Math.min(10,Number(h.form))):5;const fit=h.fit?Number(h.fit):5;const odds=Number(h.odds);const market=odds>0?Math.max(1,Math.min(10,11-Math.log(odds)*2)):5;const score=form*4+fit*2.5+market*1.5+5;return {...h,score:Math.round(score*10)/10}}).sort((a,b)=>b.score-a.score||a.gate-b.gate);
+ const top=scored[0],gap=top.score-scored[1].score,verdict=gap>=10?'評価上位・軸候補':gap>=4?'上位拮抗・相手比較':'混戦・見送りも検討';
+ $('verdict').innerHTML='<div class="pill">'+$('date').value+'</div><div class="pill">'+$('venue').value+' '+$('race').value+'R</div><div class="pill">'+$('distance').value+'m '+$('surface').value+' / '+$('going').value+'</div><div class="result"><div class="rank">TOP RATED</div><div class="horse">'+top.gate+'番 '+top.name+'</div><div class="score">比較スコア '+top.score+' / 100</div><strong>'+verdict+'</strong></div>';
+ $('picks').innerHTML=scored.slice(0,5).map((h,i)=>'<div class="result"><div class="rank">RANK '+(i+1)+'</div><b>'+h.gate+'番 '+h.name+'</b><div class="score">比較スコア '+h.score+'　単勝 '+(h.odds||'未入力')+'倍<br>騎手：'+(h.jockey||'未入力')+'　脚質：'+(h.style||'未入力')+'</div></div>').join('');
+ $('output').hidden=false;$('output').scrollIntoView({behavior:'smooth'});save();
 };
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>
