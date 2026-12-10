@@ -170,6 +170,58 @@ async function loadRecentStartIncidents(registrationNumbers){
  return found;
 }
 
+async function analyzePlayers30(){
+ const btn=$('analyzePlayersBtn'),status=$('playerAnalysisStatus'),out=$('playerAnalysisData');
+ if(!lastRaceRows.length){status.textContent='先にAI分析画面で出走表を自動取得してください。';return}
+ const ids=lastRaceRows.map(x=>String(x.registration||'')).filter(x=>x&&x!=='undefined');
+ if(!ids.length){status.textContent='選手登録番号を取得できないため分析できません。';return}
+ btn.disabled=true;btn.textContent='分析データを取得中…';out.innerHTML='';
+ const stats=Object.fromEntries(ids.map(id=>[id,[]]));
+ const now=new Date(Date.now()+9*60*60*1000),maxDays=180,batchSize=10;
+ let checked=0,failed=0;
+ try{
+  for(let offset=0;offset<maxDays;offset+=batchSize){
+   const dates=Array.from({length:Math.min(batchSize,maxDays-offset)},(_,i)=>{const d=new Date(now);d.setUTCDate(d.getUTCDate()-(offset+i));return d.toISOString().slice(0,10).replace(/-/g,'')});
+   const daily=await Promise.all(dates.map(async ymd=>{try{const res=await fetch('https://boatraceopenapi.github.io/api/v1/'+ymd.slice(0,4)+'/'+ymd+'.json',{cache:'force-cache'});if(!res.ok)return null;return {ymd,data:await res.json()}}catch(_){return null}}));
+   for(const day of daily){
+    if(!day){failed++;continue} checked++;
+    const stadiums=day.data?.programs?.stadiums||{};
+    for(const [sid,stadium] of Object.entries(stadiums)){
+     for(const [rn,race] of Object.entries(stadium?.races||{})){
+      const result=race?.result;if(!result)continue;
+      for(const r of Object.values(result.racers||{})){
+       const id=String(r.number??'');if(!stats[id]||stats[id].length>=30)continue;
+       const place=Number(r.place_number);
+       stats[id].push({date:day.ymd,stadium:venues[Number(sid)-1]||sid,race:Number(rn),course:Number(r.course_number)||null,place:Number.isFinite(place)?place:null,technique:Number(result.technique_number)||null});
+      }
+     }
+    }
+   }
+   status.textContent='過去データを確認中… '+checked+'日分を確認。各選手30走が揃うまで最大180日分を調べます。';
+   if(ids.every(id=>stats[id].length>=30))break;
+  }
+  const methodNames={1:'逃げ',2:'差し',3:'まくり',4:'まくり差し',5:'抜き',6:'恵まれ'};
+  const pct=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
+  out.innerHTML=lastRaceRows.map(x=>{
+   const all=(stats[String(x.registration)]||[]).sort((a,b)=>b.date.localeCompare(a.date)||b.race-a.race).slice(0,30);
+   const wins=all.filter(z=>z.place===1),valid=all.filter(z=>z.place>=1&&z.place<=6);
+   const methods={};wins.forEach(z=>{if(z.technique)methods[z.technique]=(methods[z.technique]||0)+1});
+   const methodRows=Object.entries(methodNames).map(([k,n])=>({name:n,count:methods[k]||0})).sort((a,b)=>b.count-a.count);
+   const best=methodRows[0]?.count?methodRows[0].name+'（'+methodRows[0].count+'回）':'1着データなし';
+   const courseRows=Array.from({length:6},(_,i)=>{const c=i+1,rs=all.filter(z=>z.course===c);return {course:c,n:rs.length,w:rs.filter(z=>z.place===1).length,t:rs.filter(z=>z.place>=1&&z.place<=3).length}});
+   const bestCourse=courseRows.filter(z=>z.n>=2).sort((a,b)=>(b.t/b.n)-(a.t/a.n))[0];
+   const recent=all.slice(0,5).map(z=>z.place&&z.place<=6?z.place+'着':z.place===14?'F':z.place===15?'L':z.place?'失格等':'未確定').join(' ・ ')||'結果データなし';
+   const methodsHtml=methodRows.map(m=>'<span class="tag" style="display:inline-block;margin:3px">'+m.name+' '+m.count+'回</span>').join('');
+   const coursesHtml=courseRows.map(c=>'<tr><td>'+c.course+'コース</td><td>'+c.n+'</td><td>'+c.w+'</td><td>'+pct(c.w,c.n)+'</td><td>'+pct(c.t,c.n)+'</td></tr>').join('');
+   const avg=valid.length?(valid.reduce((sum,z)=>sum+z.place,0)/valid.length).toFixed(2):'—';
+   const comment=all.length<5?'データ件数が少ないため、傾向判断は参考程度にしてください。':bestCourse?'集計上は'+bestCourse.course+'コースの3着以内率が最も高い傾向です。決まり手最多は'+best+'。':'コース別の傾向を判断するには、まだデータが不足しています。';
+   return '<div class="card" style="margin:12px 0"><div class="row"><h2 style="margin:0">'+x.lane+'号艇 '+apiEsc(x.name)+'</h2><span class="tag">'+all.length+'/30走</span></div><div class="stats"><div class="stat"><b>'+pct(wins.length,all.length)+'</b><span>1着率</span></div><div class="stat"><b>'+pct(all.filter(z=>z.place>=1&&z.place<=2).length,all.length)+'</b><span>2連対率</span></div><div class="stat"><b>'+pct(all.filter(z=>z.place>=1&&z.place<=3).length,all.length)+'</b><span>3連対率</span></div></div><div class="muted">平均着順（着順確定分）：'+avg+' ／ 直近5走：'+apiEsc(recent)+'</div><h3 style="margin-top:13px">決まり手（1着時）</h3>'+methodsHtml+'<div class="muted" style="margin-top:5px">最多：'+apiEsc(best)+'</div><h3 style="margin-top:13px">進入コース別成績</h3><div class="api-scroll"><table class="api-table"><thead><tr><th>コース</th><th>出走</th><th>1着</th><th>1着率</th><th>3連対率</th></tr></thead><tbody>'+coursesHtml+'</tbody></table></div><div class="notice" style="margin-top:10px">傾向メモ：'+apiEsc(comment)+'</div></div>';
+  }).join('');
+  status.textContent='分析完了。過去'+checked+'日分を確認しました。各選手の取得件数をカードに表示しています。'+(failed?'（取得できなかった日：'+failed+'日）':'');
+ }catch(e){status.textContent='分析中にエラーが発生しました：'+(e?.message||'通信エラー');}
+ finally{btn.disabled=false;btn.textContent='直近30走を再分析する';}
+}
+
 function buildBoats(){ $('boats').innerHTML=Array.from({length:6},(_,i)=>`<div class="boatrow"><div class="lane b${i+1}">${i+1}</div><input class="smallinput" id="name${i+1}" placeholder="選手名（任意）"><select class="smallinput" id="rating${i+1}"><option value="3">評価 3</option><option value="1">評価 1</option><option value="2">評価 2</option><option value="4">評価 4</option><option value="5">評価 5</option></select></div>`).join('')}
 buildBoats();
 function go(page){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(page).classList.add('active');document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.page===page|| (page==='ledger'&&x.dataset.page==='history')));if(page==='history')renderHistory();if(page==='ledger')renderLedger();window.scrollTo(0,0)}
