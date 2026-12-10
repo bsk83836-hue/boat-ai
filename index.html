@@ -81,7 +81,7 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
 <section id="analyze" class="page">
   <div class="muted">RACE ANALYSIS</div><h1>レース情報</h1><p class="muted">分かる範囲で入力。未入力の項目は予想ロジックに反映されません。</p>
   <div class="fieldgrid"><div><label>競艇場</label><select id="aVenue"></select></div><div><label>レース番号</label><select id="aRace"></select></div></div>
-  <div class="section"><h2>水面コンディション</h2><div class="fieldgrid"><div><label>気温 ℃</label><input id="airTemp" type="number" placeholder="自動取得"></div><div><label>水温 ℃</label><input id="waterTemp" type="number" placeholder="自動取得"></div><div><label>風向</label><select id="wind"><option>不明</option><option>向かい風</option><option>追い風</option><option>横風</option><option>無風</option></select></div><div><label>風速 m/s</label><input id="windSpeed" type="number" min="0" max="20" placeholder="例：3"></div><div><label>波高 cm</label><input id="wave" type="number" min="0" max="100" placeholder="例：4"></div><div><label>展示の印象</label><select id="exhibition"><option>未確認</option><option>1号艇が良い</option><option>内枠が良い</option><option>外枠が良い</option><option>差が小さい</option></select></div></div></div>
+  <div class="section"><h2>水面コンディション</h2><div class="fieldgrid"><div><label>気温 ℃</label><input id="airTemp" type="number" placeholder="自動取得"></div><div><label>水温 ℃</label><input id="waterTemp" type="number" placeholder="自動取得"></div><div><label>風向（方角）</label><select id="wind"><option value="不明">不明</option><option>北</option><option>北北東</option><option>北東</option><option>東北東</option><option>東</option><option>東南東</option><option>南東</option><option>南南東</option><option>南</option><option>南南西</option><option>南西</option><option>西南西</option><option>西</option><option>西北西</option><option>北西</option><option>北北西</option><option>無風</option></select></div><div><label>風速 m/s</label><input id="windSpeed" type="number" min="0" max="20" placeholder="例：3"></div><div><label>波高 cm</label><input id="wave" type="number" min="0" max="100" placeholder="例：4"></div><div><label>展示の印象</label><select id="exhibition"><option>未確認</option><option>1号艇が良い</option><option>内枠が良い</option><option>外枠が良い</option><option>差が小さい</option></select></div></div></div>
 
   <div class="api-panel">
     <div class="row"><h2 style="margin:0">出走表・モーター情報を自動取得</h2><span class="pill">API</span></div>
@@ -123,6 +123,20 @@ $('venueGrid').innerHTML=venues.map(v=>`<button class="venue" onclick="chooseVen
 const apiStadiumNumbers=Object.fromEntries(venues.map((v,i)=>[v,String(i+1)]));
 const apiWindNames={1:"北",2:"北北東",3:"北東",4:"東北東",5:"東",6:"東南東",7:"南東",8:"南南東",9:"南",10:"南南西",11:"南西",12:"西南西",13:"西",14:"西北西",15:"北西",16:"北北西",17:"無風"};
 function apiEsc(v){return String(v??"—").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))}
+async function loadVenueCourseStats(stadiumNo){
+ const cacheKey='boatVenueCourseStats_'+stadiumNo,now=Date.now();
+ try{const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');if(cached&&now-cached.savedAt<6*60*60*1000){venueTrendCache[stadiumNo]=cached.stats;return cached.stats}}catch(_){}
+ const jst=new Date(now+9*60*60*1000),dates=[];
+ for(let i=1;i<=45;i++){const d=new Date(jst);d.setUTCDate(d.getUTCDate()-i);dates.push(d.toISOString().slice(0,10).replace(/-/g,''))}
+ const stats={};
+ for(let offset=0;offset<dates.length;offset+=6){
+  const batch=await Promise.all(dates.slice(offset,offset+6).map(async ymd=>{try{const res=await fetch('https://boatraceopenapi.github.io/api/v1/'+ymd.slice(0,4)+'/'+ymd+'.json',{cache:'force-cache'});if(!res.ok)return null;return await res.json()}catch(_){return null}}));
+  for(const data of batch){const races=data?.programs?.stadiums?.[String(stadiumNo)]?.races||{};for(const race of Object.values(races)){for(const r of Object.values(race?.result?.racers||{})){const course=Number(r.course_number),place=Number(r.place_number);if(course<1||course>6||place<1||place>6)continue;const v=stats[course]||(stats[course]={starts:0,wins:0,top3:0});v.starts++;if(place===1)v.wins++;if(place<=3)v.top3++}}}
+ }
+ venueTrendCache[stadiumNo]=stats;
+ try{localStorage.setItem(cacheKey,JSON.stringify({savedAt:now,stats}))}catch(_){}
+ return stats;
+}
 async function loadRaceData(){
  const btn=$('loadApiBtn');btn.disabled=true;btn.textContent='取得中…';$('apiData').innerHTML='';
  $('apiStatus').textContent='公開データを取得しています…';
@@ -151,8 +165,10 @@ async function loadRaceData(){
    if(preview.water_temperature!=null)$('waterTemp').value=preview.water_temperature;
    const d=Number(preview.wind_direction_number);
    const direction=d>=1&&d<=16?apiWindNames[d]:'不明';
-   $('wind').value=preview.wind_direction_number===17?'無風':direction;
+   $('wind').value=preview.wind_direction_number===17?'無風':(direction==='不明'?'不明':direction);
   }
+  $('apiStatus').textContent='選手・直前情報を取得。当地45日間のコース傾向を集計中…';
+  let venueStats={};try{venueStats=await loadVenueCourseStats(stadiumNo)}catch(_){}
   const recentEvents=await loadRecentStartIncidents(rows.map(x=>x.registration).filter(Boolean));
   const weather=preview?('風速 '+(preview.wind_speed??'—')+'m/s · 風向 '+apiEsc(preview.wind_direction_number_source||apiWindNames[preview.wind_direction_number]||'—')+' · 波高 '+(preview.wave_height??'—')+'cm · 気温 '+(preview.air_temperature??'—')+'℃ · 水温 '+(preview.water_temperature??'—')+'℃'):'直前情報はまだ未掲載です。';
   const fmt=v=>v==null||v===''?'—':(Number.isFinite(Number(v))?Number(v).toFixed(1):apiEsc(v));
@@ -166,6 +182,8 @@ async function loadRaceData(){
   const motorCount=rows.filter(x=>x.motor!=null||x.motor2!=null||x.motor3!=null).length;
   const rateCount=rows.filter(x=>x.national!=null||x.local!=null).length;
   const incidentCount=rows.filter(x=>x.flying!=null||x.late!=null).length;
+  const venueSummary=Object.entries(venueStats).filter(([k,v])=>v.starts>=5).sort((a,b)=>Number(a[0])-Number(b[0])).map(([k,v])=>k+'コース '+v.starts+'走・1着'+(v.wins/v.starts*100).toFixed(1)+'%・3連対'+(v.top3/v.starts*100).toFixed(1)+'%').join(' ／ ');
+  $('apiData').innerHTML += '<h3 style="margin:16px 0 4px;color:var(--gold2)">当地コース傾向（直近45日）</h3><div class="api-status">'+(venueSummary?apiEsc(venueSummary):'直近45日分の結果データが不足しています。')+'</div>';
   $('apiStatus').textContent='取得成功：'+$('aVenue').value+' '+raceNo+'R。選手名6艇中'+rows.filter(x=>x.name!=='未取得').length+'艇。直前情報（展示・チルト・交換部品） '+previewCount+'/6艇、モーター情報 '+motorCount+'/6艇、勝率情報 '+rateCount+'/6艇、F/L回数 '+incidentCount+'/6艇。直近14日履歴も照合しました。'+(motorCount===0?'このレースのAPIデータにモーター項目が含まれていません。':'モーター項目を読み取りました。');
  }catch(e){$('apiStatus').textContent='取得できませんでした：'+(e?.message||'通信エラー')+'。時間をおいて再試行してください。'}
  finally{btn.disabled=false;btn.textContent='↻　選択中のレースを自動取得'}
