@@ -66,6 +66,7 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
   <div class="hero"><div class="heroTop"><span>HIGH ODDS MODE</span><span>◆ GOLD STANDARD</span></div><strong>展開から、穴を狙う。</strong><div class="muted">人気だけに流されず、選手・コース・モーターの条件から波乱の芽を探す。</div></div>
   <div class="stats"><div class="stat"><b>24場</b><span>分析対象</span></div><div class="stat"><b>10点</b><span>買い目上限</span></div><div class="stat"><b>万舟</b><span>予想モード</span></div></div>
   <div class="section"><div class="row"><h2>レース分析を始める</h2><span class="tag">MANUAL INPUT</span></div><div class="fieldgrid"><div><label>競艇場</label><select id="venueSelect"></select></div><div><label>レース</label><select id="raceSelect"></select></div></div><button class="btn" style="margin-top:13px" onclick="go('analyze')">レース情報を入力する　→</button></div>
+  <div class="section"><h2>今日のレースを一括チェック</h2><p class="muted">全国24場の公開データを読み込み、荒れ要素が強いレースと堅めのレースを分類します。</p><button class="btn" id="todayRadarBtn" onclick="scanTodayRaces()">今日の全レースをチェック</button><div id="todayRadar" class="section"></div></div>
   <div class="section"><h2>クイックメニュー</h2><div class="grid"><button class="btn secondary" onclick="go('venues')">▦　24場一覧</button><button class="btn secondary" onclick="go('history')">◷　予想履歴</button><button class="btn secondary" onclick="go('ledger')">￥　収支管理</button><button class="btn secondary" onclick="go('analyze')">◇　AI分析</button></div></div>
   <div class="notice">現在は操作確認用の初期版です。実際の出走表・展示・オッズは未接続です。サンプル予想を実レースの予測として使用しないでください。</div>
 </section>
@@ -119,7 +120,7 @@ $('venueGrid').innerHTML=venues.map(v=>`<button class="venue" onclick="chooseVen
 const apiStadiumNumbers=Object.fromEntries(venues.map((v,i)=>[v,String(i+1)]));
 const apiWindNames={1:"北",2:"北北東",3:"北東",4:"東北東",5:"東",6:"東南東",7:"南東",8:"南南東",9:"南",10:"南南西",11:"南西",12:"西南西",13:"西",14:"西北西",15:"北西",16:"北北西",17:"無風"};
 function apiEsc(v){return String(v??"—").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))}
-async function loadRaceData(){
+async async function loadRaceData(){
  const btn=$('loadApiBtn');btn.disabled=true;btn.textContent='取得中…';$('apiData').innerHTML='';
  $('apiStatus').textContent='公開データを取得しています…';
  try{
@@ -156,10 +157,11 @@ async function loadRaceData(){
   const timeRank=Object.fromEntries(times.map((x,i)=>[x.lane,i+1]));
   $('apiData').innerHTML += '<h3 style="margin:16px 0 4px;color:var(--gold2)">展示タイム・チルト・部品交換</h3><div class="api-status">展示タイムは小さいほど速い数値です。伸び足・回り足そのものは展示タイムだけでは断定せず、下の目視評価も併用します。</div><div class="api-scroll"><table class="api-table"><thead><tr><th>枠</th><th>展示タイム</th><th>順位</th><th>チルト</th><th>プロペラ</th><th>部品交換</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+x.lane+'</td><td>'+fmt(x.exhibition)+'</td><td>'+(timeRank[x.lane]||'—')+'</td><td>'+(x.tilt==null?'—':apiEsc(x.tilt)+'°')+'</td><td>'+apiEsc(x.propeller||'なし/未掲載')+'</td><td>'+((x.parts||[]).length?x.parts.map(p=>apiEsc(partNames[Number(p.number)]||('部品'+p.number))+(p.quantity?' ×'+p.quantity:'')).join('、'):'なし/未掲載')+'</td></tr>').join('')+'</tbody></table></div>';
   $('apiData').innerHTML += '<h3 style="margin:16px 0 4px;color:var(--gold2)">フライング・出遅れの直近履歴（14日）</h3><div class="api-status">F＝フライング、L＝出遅れ。直近14日間の結果データから確認できた履歴です。</div><div class="api-scroll"><table class="api-table"><thead><tr><th>選手</th><th>F/L</th><th>発生日</th><th>場・R</th></tr></thead><tbody>'+rows.map(x=>{const ev=recentEvents[String(x.registration)]||[];return ev.length?ev.map(e=>'<tr><td>'+apiEsc(x.name)+'</td><td>'+e.type+'</td><td>'+e.date+'</td><td>'+apiEsc(e.stadium)+' '+e.race+'R</td></tr>').join(''):'<tr><td>'+apiEsc(x.name)+'</td><td colspan="3">直近14日間の事故履歴なし／データ未確認</td></tr>'}).join('')+'</tbody></table></div>';
+  const previewCount=rows.filter(x=>x.exhibition!=null||x.tilt!=null||(x.parts||[]).length>0||x.propeller).length;
   const motorCount=rows.filter(x=>x.motor!=null||x.motor2!=null||x.motor3!=null).length;
   const rateCount=rows.filter(x=>x.national!=null||x.local!=null).length;
   const incidentCount=rows.filter(x=>x.flying!=null||x.late!=null).length;
-  $('apiStatus').textContent='取得成功：'+$('aVenue').value+' '+raceNo+'R。選手名6艇中'+rows.filter(x=>x.name!=='未取得').length+'艇。モーター情報 '+motorCount+'/6艇、勝率情報 '+rateCount+'/6艇、F/L回数 '+incidentCount+'/6艇。直近14日履歴も照合しました。'+(motorCount===0?'このレースのAPIデータにモーター項目が含まれていません。':'モーター項目を読み取りました。');
+  $('apiStatus').textContent='取得成功：'+$('aVenue').value+' '+raceNo+'R。選手名6艇中'+rows.filter(x=>x.name!=='未取得').length+'艇。直前情報（展示・チルト・交換部品） '+previewCount+'/6艇、モーター情報 '+motorCount+'/6艇、勝率情報 '+rateCount+'/6艇、F/L回数 '+incidentCount+'/6艇。直近14日履歴も照合しました。'+(motorCount===0?'このレースのAPIデータにモーター項目が含まれていません。':'モーター項目を読み取りました。');
  }catch(e){$('apiStatus').textContent='取得できませんでした：'+(e?.message||'通信エラー')+'。時間をおいて再試行してください。'}
  finally{btn.disabled=false;btn.textContent='↻　選択中のレースを自動取得'}
 }
@@ -273,7 +275,9 @@ function generate(){
  if(strategy==='外枠の台頭')score=score.map(x=>({...x,score:x.score+(x.lane>=4?1.1:0)}));
  if(strategy==='イン崩れ狙い')score=score.map(x=>({...x,score:x.score+(x.lane===1?-1.0:0)+(x.lane>=3?.45:0)}));
  if(strategy==='展開穴狙い')score=score.map(x=>({...x,score:x.score+(x.lane>=3?.45:0)}));
- const sorted=score.sort((a,b)=>b.score-a.score);
+ const gradeFor=v=>{const n=Math.max(0,Math.min(100,Math.round(50+(v-3)*16)));return {points:n,grade:n>=90?'SSS':n>=82?'SS':n>=74?'S':n>=66?'A':n>=56?'B':n>=44?'C':'D'};};
+ score=score.map(x=>({...x,...gradeFor(x.score)}));
+ const sorted=score.slice().sort((a,b)=>b.score-a.score||a.lane-b.lane);
  const first=sorted.slice(0,4).map(x=>x.lane),second=sorted.slice(0,5).map(x=>x.lane),third=sorted.map(x=>x.lane);
  const scoreByLane=Object.fromEntries(score.map(x=>[x.lane,x.score]));
  let combos=[];
@@ -281,13 +285,35 @@ function generate(){
  // Rank each formation by the weighted strength of its first, second and third place candidates.
  combos.sort((x,y)=>{
   const total=t=>scoreByLane[t[0]]*0.52+scoreByLane[t[1]]*0.30+scoreByLane[t[2]]*0.18;
-  return total(y)-total(x);
+  return total(y)-total(x)||x[0]-y[0]||x[1]-y[1]||x[2]-y[2];
  });
- lastTickets=combos.slice(0,10);
- const id=Date.now(),date=new Date().toLocaleDateString('ja-JP');
- const rec={id,venue,race,strategy,date,tickets:lastTickets,ratings,names};
- logs.unshift(rec);logs=logs.slice(0,100);localStorage.setItem('boatLogs',JSON.stringify(logs));
- $('prediction').innerHTML=`<div class="card"><div class="row"><h2>買い目候補</h2><span class="tag">最大10点</span></div><div class="notice">${dataReady?'直近30走・コース別成績・取得できたモーター／勝率データを加点したルールベース評価です。':'選手分析データが未取得のため、手動評価と枠順を中心にした簡易候補です。先に選手分析ページで直近30走を取得すると成績が反映されます。'} オッズ・展示タイムの細かな比較や実測的中率による学習はまだ未実装です。</div><h3>艇別評価順位</h3>${score.slice().sort((a,b)=>b.score-a.score).map(x=>{const row=lastRaceRows.find(r=>r.lane===x.lane);return '<div class="ticket"><div><b>'+x.lane+'号艇 '+apiEsc(names[x.lane-1])+'</b><br><small>'+apiEsc(x.parts)+'</small></div><strong>'+x.score.toFixed(2)+'</strong></div>'}).join('')}<p class="muted">${venue} ${race} · ${strategy}</p>${lastTickets.map((t,i)=>`<div class="ticket"><div><small>候補 ${String(i+1).padStart(2,'0')}</small><br><b>${t.join('-')}</b></div><button class="btn secondary" style="width:auto;padding:8px 12px" onclick="copyText('${t.join('-')}')">コピー</button></div>`).join('')}<button class="btn" onclick="go('history')">履歴に保存済み · 履歴を見る</button></div>`;
+ const fingerprint=JSON.stringify({venue,race,strategy,ratings,names,stretch:Array.from({length:6},(_,i)=>$('stretch'+(i+1)).value),turn:Array.from({length:6},(_,i)=>$('turn'+(i+1)).value),rows:lastRaceRows,players:playerStatsCache,venueTrend:venueTrendCache});
+ const prior=logs.find(x=>x.fingerprint===fingerprint);
+ lastTickets=prior?prior.tickets:combos.slice(0,10);
+ if(!prior){const id=Date.now(),date=new Date().toLocaleDateString('ja-JP');const rec={id,venue,race,strategy,date,tickets:lastTickets,ratings,names,fingerprint};logs.unshift(rec);logs=logs.slice(0,100);localStorage.setItem('boatLogs',JSON.stringify(logs));}
+ $('prediction').innerHTML=`<div class="card"><div class="row"><h2>買い目候補</h2><span class="tag">最大10点</span></div><div class="notice">${dataReady?'直近30走・コース別成績・取得できたモーター／勝率データを加点したルールベース評価です。':'選手分析データが未取得のため、手動評価と枠順を中心にした簡易候補です。先に選手分析ページで直近30走を取得すると成績が反映されます。'} オッズ・展示タイムの細かな比較や実測的中率による学習はまだ未実装です。</div><h3>艇別評価順位</h3>${score.slice().sort((a,b)=>b.score-a.score).map(x=>{const row=lastRaceRows.find(r=>r.lane===x.lane);return '<div class="ticket"><div><b>'+x.lane+'号艇 '+apiEsc(names[x.lane-1])+'</b><br><small>'+apiEsc(x.parts)+'</small></div><div style="text-align:right"><strong>'+x.grade+'</strong><br><small>'+x.points+'/100</small></div></div>'}).join('')}<p class="muted">${venue} ${race} · ${strategy}</p>${lastTickets.map((t,i)=>`<div class="ticket"><div><small>候補 ${String(i+1).padStart(2,'0')}</small><br><b>${t.join('-')}</b></div><button class="btn secondary" style="width:auto;padding:8px 12px" onclick="copyText('${t.join('-')}')">コピー</button></div>`).join('')}<button class="btn" onclick="go('history')">履歴に保存済み · 履歴を見る</button></div>`;
+}
+async function scanTodayRaces(){
+ const btn=$('todayRadarBtn'),out=$('todayRadar');btn.disabled=true;btn.textContent='全国のレースを確認中…';out.innerHTML='<div class="api-status">公開データを取得しています。展示情報がまだ出ていないレースは判定対象外になります。</div>';
+ try{
+  const res=await fetch('https://boatraceopenapi.github.io/api/v1/today.json',{cache:'no-store'});if(!res.ok)throw new Error('データ取得エラー HTTP '+res.status);const data=await res.json();
+  const races=[];const stadiums=data?.programs?.stadiums||{};
+  for(const [sid,stadium] of Object.entries(stadiums))for(const [rn,race] of Object.entries(stadium?.races||{})){
+   const entrants=race.racers||{},preview=race.preview||{},pr=preview.racers||{},rows=[];
+   for(let lane=1;lane<=6;lane++){const r=entrants[String(lane)]||{},p=pr[String(lane)]||{};if(!r.name)continue;rows.push({lane,national:Number(r.national_win_rate),local:Number(r.local_win_rate),motor:Number(r.motor_top_2_percent),exhibition:Number(p.exhibition_time),parts:Array.isArray(p.parts)?p.parts:[]});}
+   if(rows.length!==6)continue;
+   const times=rows.map(x=>x.exhibition).filter(Number.isFinite),hasExhibition=times.length>=4,best=hasExhibition?Math.min(...times):null;
+   const scores=rows.map(x=>{let v=50+(Number.isFinite(x.national)?(x.national-5.5)*4:0)+(Number.isFinite(x.local)?(x.local-5.5)*1.5:0)+(Number.isFinite(x.motor)?(x.motor-30)*0.22:0)+(hasExhibition&&Number.isFinite(x.exhibition)?(best-x.exhibition)*35:0)+(x.lane===1?5:0);return {...x,score:v};});
+   const inner=scores.find(x=>x.lane===1).score,outer=Math.max(...scores.filter(x=>x.lane>=4).map(x=>x.score)),spread=Math.max(...scores.map(x=>x.score))-Math.min(...scores.map(x=>x.score));
+   const upset=Math.max(0,Math.min(100,Math.round(45+(outer-inner)*1.15+spread*0.35)));
+   const dataQuality=Math.round(45+(hasExhibition?35:0)+(rows.filter(x=>Number.isFinite(x.motor)).length/6)*20);
+   races.push({venue:venues[Number(sid)-1]||sid,race:Number(rn),upset,dataQuality,hasExhibition});
+  }
+  const ranked=races.sort((a,b)=>b.upset-a.upset||b.dataQuality-a.dataQuality),high=ranked.filter(x=>x.upset>=60&&x.dataQuality>=65).slice(0,8),safe=ranked.filter(x=>x.upset<45&&x.dataQuality>=65).slice(0,8),unknown=ranked.filter(x=>x.dataQuality<65).length;
+  const card=x=>'<div class="ticket"><div><b>'+apiEsc(x.venue)+' '+x.race+'R</b><br><small>データ充実度 '+x.dataQuality+'/100 · 展示 '+(x.hasExhibition?'取得':'未取得')+'</small></div><div style="text-align:right"><strong>'+x.upset+'</strong><br><small>荒れ要素</small></div></div>';
+  out.innerHTML='<div class="notice">今日の出走表から算出した簡易スクリーニングです。荒れ要素スコアは万舟率や期待値の実測確率ではありません。オッズを取得していないため、金銭的な期待値は判定していません。</div><h3 style="margin-top:14px;color:var(--gold2)">高配当狙いの注目候補</h3>'+(high.length?high.map(card).join(''):'<div class="empty">条件に合うレースはありません。無理に選ばず見送りでOK。</div>')+'<h3 style="margin-top:16px;color:var(--gold2)">荒れ要素が低め・見送り候補</h3>'+(safe.length?safe.map(card).join(''):'<div class="empty">該当レースなし</div>')+'<div class="api-status">分析対象 '+races.length+'レース／直前情報不足 '+unknown+'レース。条件に合わないレースは見送り候補として扱います。</div>';
+ }catch(e){out.innerHTML='<div class="notice">取得できませんでした：'+apiEsc(e.message||'通信エラー')+'</div>'}
+ finally{btn.disabled=false;btn.textContent='今日の全レースを再チェック'}
 }
 function copyText(t){if(navigator.clipboard){navigator.clipboard.writeText(t).then(()=>alert('買い目 '+t+' をコピーしました')).catch(()=>alert(t))}else alert(t)}
 function renderHistory(){ $('historyList').innerHTML=logs.length?logs.map(x=>`<div class="card" style="margin:9px 0"><div class="row"><b>${x.venue} ${x.race}</b><span class="tag">${x.date}</span></div><p class="muted">${x.strategy} · ${x.tickets.length}点</p><div class="gold">${x.tickets.map(t=>t.join('-')).join('　/　')}</div><button class="btn ghost" style="margin-top:10px" onclick="deleteLog(${x.id})">この履歴を削除</button></div>`).join(''):'<div class="empty">まだ予想履歴がありません。AI分析から候補を作成してください。</div>'}
