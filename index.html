@@ -49,6 +49,13 @@ label{display:block;color:var(--muted);font-size:11px;margin:10px 0 6px}
 .ticket b{font-size:18px;letter-spacing:2px;color:var(--gold2)}.ticket small{color:var(--muted);font-size:10px}
 .empty{text-align:center;padding:28px 12px;color:var(--muted);font-size:12px}
 footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
+
+.api-panel{border:1px solid #80683a;background:#17140f;border-radius:13px;padding:13px;margin:12px 0}
+.api-status{font-size:11px;color:var(--muted);line-height:1.6;margin-top:8px}
+.api-table{width:100%;border-collapse:collapse;font-size:11px;margin-top:10px}
+.api-table th,.api-table td{padding:7px 4px;border-bottom:1px solid #302a1e;text-align:left}
+.api-table th{color:var(--gold2);font-weight:600}.api-table td{color:#e8e0d1}
+.api-scroll{overflow-x:auto}
 </style>
 </head>
 <body>
@@ -72,6 +79,14 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
   <div class="muted">RACE ANALYSIS</div><h1>レース情報</h1><p class="muted">分かる範囲で入力。未入力の項目は予想ロジックに反映されません。</p>
   <div class="fieldgrid"><div><label>競艇場</label><select id="aVenue"></select></div><div><label>レース番号</label><select id="aRace"></select></div></div>
   <div class="section"><h2>水面コンディション</h2><div class="fieldgrid"><div><label>風向</label><select id="wind"><option>不明</option><option>向かい風</option><option>追い風</option><option>横風</option><option>無風</option></select></div><div><label>風速 m/s</label><input id="windSpeed" type="number" min="0" max="20" placeholder="例：3"></div><div><label>波高 cm</label><input id="wave" type="number" min="0" max="100" placeholder="例：4"></div><div><label>展示の印象</label><select id="exhibition"><option>未確認</option><option>1号艇が良い</option><option>内枠が良い</option><option>外枠が良い</option><option>差が小さい</option></select></div></div></div>
+
+  <div class="api-panel">
+    <div class="row"><h2 style="margin:0">出走表・直前情報を自動取得</h2><span class="pill">API</span></div>
+    <p class="muted">公開データから選手名・級別・展示情報などを読み込みます。</p>
+    <button class="btn" id="loadApiBtn" onclick="loadRaceData()">↻　選択中のレースを自動取得</button>
+    <div id="apiStatus" class="api-status">競艇場とレースを選び、ボタンを押してください。</div>
+    <div id="apiData"></div>
+  </div>
   <div class="section"><h2>6艇データ（任意入力）</h2><p class="muted">選手評価を1〜5で入力。5が高評価。実際の勝率やモーター値を入力する欄ではなく、初期版の簡易評価です。</p><div id="boats"></div></div>
   <div class="section"><label>狙い方</label><select id="strategy"><option>万舟狙い</option><option>展開穴狙い</option><option>外枠の台頭</option><option>イン崩れ狙い</option></select></div>
   <button class="btn" onclick="generate()">◇　簡易分析して買い目候補を作る</button>
@@ -98,6 +113,44 @@ function options(el,arr){$(el).innerHTML=arr.map(x=>`<option>${x}</option>`).joi
 ['venueSelect','aVenue'].forEach(id=>options(id,venues));['raceSelect','aRace'].forEach(id=>options(id,Array.from({length:12},(_,i)=>(i+1)+'R')));
 options('ledgerRace',['レースを選択',...logs.map((x,i)=>`${i+1}. ${x.venue} ${x.race} (${x.date})`)]);
 $('venueGrid').innerHTML=venues.map(v=>`<button class="venue" onclick="chooseVenue('${v}')">${v}</button>`).join('');
+
+const apiStadiumNumbers=Object.fromEntries(venues.map((v,i)=>[v,String(i+1)]));
+const apiWindNames={1:"北",2:"北北東",3:"北東",4:"東北東",5:"東",6:"東南東",7:"南東",8:"南南東",9:"南",10:"南南西",11:"南西",12:"西南西",13:"西",14:"西北西",15:"北西",16:"北北西",17:"無風"};
+function apiEsc(v){return String(v??"—").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))}
+async function loadRaceData(){
+ const btn=$('loadApiBtn');btn.disabled=true;btn.textContent='取得中…';$('apiData').innerHTML='';
+ $('apiStatus').textContent='公開データを取得しています…';
+ try{
+  const res=await fetch('https://boatraceopenapi.github.io/api/v1/today.json',{cache:'no-store'});
+  if(!res.ok)throw new Error('データ取得エラー（HTTP '+res.status+'）');
+  const data=await res.json();
+  const stadiumNo=apiStadiumNumbers[$('aVenue').value],raceNo=String(parseInt($('aRace').value,10));
+  const race=data?.programs?.stadiums?.[stadiumNo]?.races?.[raceNo];
+  if(!race)throw new Error('選択した場・レースのデータがありません。未開催・未掲載の可能性があります。');
+  const racers=Object.values(race.racers||{}).sort((a,b)=>(a.entry_number||0)-(b.entry_number||0));
+  const preview=race.preview||null,previewRacers=preview?.racers||{};
+  const rankMap={1:'A1',2:'A2',3:'B1',4:'B2'};
+  const rows=[];
+  for(let i=1;i<=6;i++){
+   const r=racers.find(x=>Number(x.entry_number)===i)||{};
+   const p=previewRacers[String(i)]||Object.values(previewRacers).find(x=>Number(x.entry_number)===i)||{};
+   if(r.name)$('name'+i).value=r.name;
+   rows.push({lane:i,name:r.name||'未取得',rank:rankMap[r.rank_number]||'—',course:p.course_number,exhibition:p.exhibition_time,start:p.start_timing});
+  }
+  if(preview){
+   if(preview.wind_speed!=null)$('windSpeed').value=preview.wind_speed;
+   if(preview.wave_height!=null)$('wave').value=preview.wave_height;
+   const d=Number(preview.wind_direction_number);
+   const direction=d>=1&&d<=16?apiWindNames[d]:'不明';
+   $('wind').value=preview.wind_direction_number===17?'無風':direction;
+  }
+  const weather=preview?('風速 '+(preview.wind_speed??'—')+'m/s · 風向 '+apiEsc(preview.wind_direction_number_source||apiWindNames[preview.wind_direction_number]||'—')+' · 波高 '+(preview.wave_height??'—')+'cm'):'直前情報はまだ未掲載です。';
+  $('apiData').innerHTML='<div class="api-status">'+weather+'</div><div class="api-scroll"><table class="api-table"><thead><tr><th>枠</th><th>選手名 / 級別</th><th>進入</th><th>展示</th><th>ST</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+x.lane+'</td><td>'+apiEsc(x.name)+' / '+apiEsc(x.rank)+'</td><td>'+apiEsc(x.course)+'</td><td>'+apiEsc(x.exhibition)+'</td><td>'+apiEsc(x.start)+'</td></tr>').join('')+'</tbody></table></div>';
+  $('apiStatus').textContent='取得成功：'+$('aVenue').value+' '+raceNo+'R。選手名を入力欄に反映しました。';
+ }catch(e){$('apiStatus').textContent='取得できませんでした：'+(e?.message||'通信エラー')+'。時間をおいて再試行してください。'}
+ finally{btn.disabled=false;btn.textContent='↻　選択中のレースを自動取得'}
+}
+
 function buildBoats(){ $('boats').innerHTML=Array.from({length:6},(_,i)=>`<div class="boatrow"><div class="lane b${i+1}">${i+1}</div><input class="smallinput" id="name${i+1}" placeholder="選手名（任意）"><select class="smallinput" id="rating${i+1}"><option value="3">評価 3</option><option value="1">評価 1</option><option value="2">評価 2</option><option value="4">評価 4</option><option value="5">評価 5</option></select></div>`).join('')}
 buildBoats();
 function go(page){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(page).classList.add('active');document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.page===page|| (page==='ledger'&&x.dataset.page==='history')));if(page==='history')renderHistory();if(page==='ledger')renderLedger();window.scrollTo(0,0)}
