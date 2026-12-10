@@ -135,7 +135,7 @@ async function loadRaceData(){
    const r=racers.find(x=>Number(x.entry_number)===i)||{};
    const p=previewRacers[String(i)]||Object.values(previewRacers).find(x=>Number(x.entry_number)===i)||{};
    if(r.name)$('name'+i).value=r.name;
-   rows.push({lane:i,name:r.name||'未取得',rank:rankMap[r.rank_number]||'—',course:p.course_number,exhibition:p.exhibition_time,start:p.start_timing});
+   rows.push({lane:i,name:r.name||'未取得',rank:rankMap[r.rank_number]||'—',course:p.course_number,exhibition:p.exhibition_time,start:p.start_timing,national:r.national_win_rate,national2:r.national_top_2_percent,national3:r.national_top_3_percent,local:r.local_win_rate,local2:r.local_top_2_percent,local3:r.local_top_3_percent,motor:r.motor_number,motor2:r.motor_top_2_percent,motor3:r.motor_top_3_percent,boat:r.boat_number,boat2:r.boat_top_2_percent,boat3:r.boat_top_3_percent});
   }
   if(preview){
    if(preview.wind_speed!=null)$('windSpeed').value=preview.wind_speed;
@@ -145,8 +145,9 @@ async function loadRaceData(){
    $('wind').value=preview.wind_direction_number===17?'無風':direction;
   }
   const weather=preview?('風速 '+(preview.wind_speed??'—')+'m/s · 風向 '+apiEsc(preview.wind_direction_number_source||apiWindNames[preview.wind_direction_number]||'—')+' · 波高 '+(preview.wave_height??'—')+'cm'):'直前情報はまだ未掲載です。';
-  $('apiData').innerHTML='<div class="api-status">'+weather+'</div><div class="api-scroll"><table class="api-table"><thead><tr><th>枠</th><th>選手名 / 級別</th><th>進入</th><th>展示</th><th>ST</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+x.lane+'</td><td>'+apiEsc(x.name)+' / '+apiEsc(x.rank)+'</td><td>'+apiEsc(x.course)+'</td><td>'+apiEsc(x.exhibition)+'</td><td>'+apiEsc(x.start)+'</td></tr>').join('')+'</tbody></table></div>';
-  $('apiStatus').textContent='取得成功：'+$('aVenue').value+' '+raceNo+'R。選手名を入力欄に反映しました。';
+  const fmt=v=>v==null||v===''?'—':(Number.isFinite(Number(v))?Number(v).toFixed(1):apiEsc(v));
+  $('apiData').innerHTML='<div class="api-status">'+weather+'</div><div class="api-scroll"><table class="api-table"><thead><tr><th>枠</th><th>選手名 / 級別</th><th>進入</th><th>展示</th><th>ST</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+x.lane+'</td><td>'+apiEsc(x.name)+' / '+apiEsc(x.rank)+'</td><td>'+apiEsc(x.course)+'</td><td>'+apiEsc(x.exhibition)+'</td><td>'+apiEsc(x.start)+'</td></tr>').join('')+'</tbody></table></div><h3 style="margin:14px 0 4px;color:var(--gold2)">選手・モーター成績</h3><div class="api-status">全国・当地成績、モーター／ボートの連対率。データ未掲載の項目は「—」表示です。</div><div class="api-scroll"><table class="api-table"><thead><tr><th>枠</th><th>全国勝率</th><th>全国2連</th><th>全国3連</th><th>当地勝率</th><th>当地2連</th><th>当地3連</th><th>モーター</th><th>モ2連</th><th>モ3連</th><th>ボート</th><th>ボ2連</th><th>ボ3連</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+x.lane+'</td><td>'+fmt(x.national)+'</td><td>'+fmt(x.national2)+'%</td><td>'+fmt(x.national3)+'%</td><td>'+fmt(x.local)+'</td><td>'+fmt(x.local2)+'%</td><td>'+fmt(x.local3)+'%</td><td>'+apiEsc(x.motor??'—')+'</td><td>'+fmt(x.motor2)+'%</td><td>'+fmt(x.motor3)+'%</td><td>'+apiEsc(x.boat??'—')+'</td><td>'+fmt(x.boat2)+'%</td><td>'+fmt(x.boat3)+'%</td></tr>').join('')+'</tbody></table></div>';
+  $('apiStatus').textContent='取得成功：'+$('aVenue').value+' '+raceNo+'R。選手名と公開済み成績を表示しました。';
  }catch(e){$('apiStatus').textContent='取得できませんでした：'+(e?.message||'通信エラー')+'。時間をおいて再試行してください。'}
  finally{btn.disabled=false;btn.textContent='↻　選択中のレースを自動取得'}
 }
