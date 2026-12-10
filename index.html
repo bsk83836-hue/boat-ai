@@ -275,7 +275,7 @@ function generate(){
  if(strategy==='外枠の台頭')score=score.map(x=>({...x,score:x.score+(x.lane>=4?1.1:0)}));
  if(strategy==='イン崩れ狙い')score=score.map(x=>({...x,score:x.score+(x.lane===1?-1.0:0)+(x.lane>=3?.45:0)}));
  if(strategy==='展開穴狙い')score=score.map(x=>({...x,score:x.score+(x.lane>=3?.45:0)}));
- const gradeFor=v=>{const n=Math.max(0,Math.min(100,Math.round(50+(v-3)*16)));return {points:n,grade:n>=90?'SSS':n>=82?'SS':n>=74?'S':n>=66?'A':n>=56?'B':n>=44?'C':'D'};};
+ const gradeFor=v=>{const n=Math.max(0,Math.min(100,Math.round(55+(v-3)*20)));return {points:n,grade:n>=90?'SSS':n>=82?'SS':n>=74?'S':n>=66?'A':n>=56?'B':n>=44?'C':'D'};};
  score=score.map(x=>({...x,...gradeFor(x.score)}));
  const sorted=score.slice().sort((a,b)=>b.score-a.score||a.lane-b.lane);
  const first=sorted.slice(0,4).map(x=>x.lane),second=sorted.slice(0,5).map(x=>x.lane),third=sorted.map(x=>x.lane);
@@ -297,10 +297,10 @@ async function scanTodayRaces(){
  const btn=$('todayRadarBtn'),out=$('todayRadar');btn.disabled=true;btn.textContent='全国のレースを確認中…';out.innerHTML='<div class="api-status">公開データを取得しています。展示情報がまだ出ていないレースは判定対象外になります。</div>';
  try{
   const res=await fetch('https://boatraceopenapi.github.io/api/v1/today.json',{cache:'no-store'});if(!res.ok)throw new Error('データ取得エラー HTTP '+res.status);const data=await res.json();
-  const races=[];const stadiums=data?.programs?.stadiums||{};
+  const num=v=>v==null||v===''?NaN:Number(v);const races=[];const stadiums=data?.programs?.stadiums||{};
   for(const [sid,stadium] of Object.entries(stadiums))for(const [rn,race] of Object.entries(stadium?.races||{})){
    const entrants=race.racers||{},preview=race.preview||{},pr=preview.racers||{},rows=[];
-   for(let lane=1;lane<=6;lane++){const r=entrants[String(lane)]||{},p=pr[String(lane)]||{};if(!r.name)continue;rows.push({lane,national:Number(r.national_win_rate),local:Number(r.local_win_rate),motor:Number(r.motor_top_2_percent),exhibition:Number(p.exhibition_time),parts:Array.isArray(p.parts)?p.parts:[]});}
+   for(let lane=1;lane<=6;lane++){const r=entrants[String(lane)]||{},p=pr[String(lane)]||{};if(!r.name)continue;rows.push({lane,national:num(r.national_win_rate),local:num(r.local_win_rate),motor:num(r.motor_top_2_percent),exhibition:num(p.exhibition_time),parts:Array.isArray(p.parts)?p.parts:[]});}
    if(rows.length!==6)continue;
    const times=rows.map(x=>x.exhibition).filter(Number.isFinite),hasExhibition=times.length>=4,best=hasExhibition?Math.min(...times):null;
    const scores=rows.map(x=>{let v=50+(Number.isFinite(x.national)?(x.national-5.5)*4:0)+(Number.isFinite(x.local)?(x.local-5.5)*1.5:0)+(Number.isFinite(x.motor)?(x.motor-30)*0.22:0)+(hasExhibition&&Number.isFinite(x.exhibition)?(best-x.exhibition)*35:0)+(x.lane===1?5:0);return {...x,score:v};});
