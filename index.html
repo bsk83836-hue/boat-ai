@@ -152,7 +152,8 @@ async function loadRaceData(){
   $('apiData').innerHTML += '<h3 style="margin:16px 0 4px;color:var(--gold2)">フライング・出遅れの直近履歴（14日）</h3><div class="api-status">F＝フライング、L＝出遅れ。直近14日間の結果データから確認できた履歴です。</div><div class="api-scroll"><table class="api-table"><thead><tr><th>選手</th><th>F/L</th><th>発生日</th><th>場・R</th></tr></thead><tbody>'+rows.map(x=>{const ev=recentEvents[String(x.registration)]||[];return ev.length?ev.map(e=>'<tr><td>'+apiEsc(x.name)+'</td><td>'+e.type+'</td><td>'+e.date+'</td><td>'+apiEsc(e.stadium)+' '+e.race+'R</td></tr>').join(''):'<tr><td>'+apiEsc(x.name)+'</td><td colspan="3">直近14日間の事故履歴なし／データ未確認</td></tr>'}).join('')+'</tbody></table></div>';
   const motorCount=rows.filter(x=>x.motor!=null||x.motor2!=null||x.motor3!=null).length;
   const rateCount=rows.filter(x=>x.national!=null||x.local!=null).length;
-  $('apiStatus').textContent='取得成功：'+$('aVenue').value+' '+raceNo+'R。選手名6艇中'+rows.filter(x=>x.name!=='未取得').length+'艇。モーター情報 '+motorCount+'/6艇、勝率情報 '+rateCount+'/6艇。'+(motorCount===0?'このレースのAPIデータにモーター項目が含まれていません。':'モーター項目を読み取りました。');
+  const incidentCount=rows.filter(x=>x.flying!=null||x.late!=null).length;
+  $('apiStatus').textContent='取得成功：'+$('aVenue').value+' '+raceNo+'R。選手名6艇中'+rows.filter(x=>x.name!=='未取得').length+'艇。モーター情報 '+motorCount+'/6艇、勝率情報 '+rateCount+'/6艇、F/L回数 '+incidentCount+'/6艇。直近14日履歴も照合しました。'+(motorCount===0?'このレースのAPIデータにモーター項目が含まれていません。':'モーター項目を読み取りました。');
  }catch(e){$('apiStatus').textContent='取得できませんでした：'+(e?.message||'通信エラー')+'。時間をおいて再試行してください。'}
  finally{btn.disabled=false;btn.textContent='↻　選択中のレースを自動取得'}
 }
