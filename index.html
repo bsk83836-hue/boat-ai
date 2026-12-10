@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090909">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BOAT AI">
+<link rel="manifest" href="manifest.webmanifest">
+<title>BOAT AI</title>
+<style>
+:root{--bg:#090909;--panel:#151515;--panel2:#1d1b16;--gold:#c9a45c;--gold2:#f0d99d;--muted:#a7a29a;--line:#302a1e;--green:#72c69b;--red:#e28b78}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% -10%,#302515 0,transparent 35%),var(--bg);color:#f7f3e9;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+header{padding:calc(18px + env(safe-area-inset-top)) 18px 14px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);position:sticky;top:0;background:#090909ed;backdrop-filter:blur(12px);z-index:5}
+.brand{font-family:Georgia,serif;letter-spacing:3px;font-size:23px;color:var(--gold2)}.sub{font-size:9px;letter-spacing:2px;color:var(--muted);margin-top:3px}
+.pill{border:1px solid #80683a;color:var(--gold2);border-radius:20px;padding:6px 10px;font-size:10px;letter-spacing:1px}
+main{max-width:680px;margin:auto;padding:16px}
+h1{font-size:25px;margin:8px 0 5px;letter-spacing:.3px}h2{font-size:17px;margin:0 0 12px}h3{font-size:14px;margin:0 0 8px}
+.muted{color:var(--muted);font-size:12px;line-height:1.6}.gold{color:var(--gold2)}
+.hero{border:1px solid #6d5730;border-radius:18px;padding:18px;background:linear-gradient(135deg,#211b10,#111 70%);margin:14px 0 18px;box-shadow:0 12px 35px #0008}
+.heroTop{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--gold2);letter-spacing:1px}
+.hero strong{display:block;font-family:Georgia,serif;font-size:29px;letter-spacing:2px;margin:15px 0 4px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+.stat,.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px}
+.stat b{display:block;font-size:18px;color:var(--gold2);margin-bottom:3px}.stat span{font-size:10px;color:var(--muted)}
+.section{margin:22px 0}.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+button,select,input{font:inherit}button{cursor:pointer}
+.btn{border:1px solid #80683a;background:linear-gradient(135deg,#d8bd7c,#a98440);color:#17120a;border-radius:12px;padding:13px 15px;font-weight:750;width:100%;font-size:13px}
+.btn.secondary{background:#1c1a15;color:var(--gold2);border-color:#55452a}
+.btn.ghost{background:transparent;color:var(--muted);border-color:#39342b}
+select,input{width:100%;background:#111;color:#f7f3e9;border:1px solid #51432a;border-radius:10px;padding:12px;font-size:14px;min-height:44px}
+label{display:block;color:var(--muted);font-size:11px;margin:10px 0 6px}
+.fieldgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.venuegrid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.venue{padding:10px 4px;border-radius:9px;border:1px solid #373126;background:#151515;color:#e7dfcf;font-size:11px}
+.venue.active{border-color:var(--gold);background:#2a2113;color:var(--gold2)}
+.tag{font-size:10px;color:var(--gold2);border:1px solid #66532f;padding:4px 7px;border-radius:20px;white-space:nowrap}
+.notice{border-left:3px solid var(--gold);padding:9px 11px;background:#17140f;color:#c9c0ae;font-size:11px;line-height:1.6;border-radius:0 8px 8px 0}
+.boatrow{display:grid;grid-template-columns:28px 1fr 1fr;gap:8px;align-items:center;margin:7px 0}
+.lane{width:27px;height:27px;border-radius:6px;display:grid;place-items:center;font-weight:800;color:#111}
+.b1{background:#fff}.b2{background:#222;color:#fff;border:1px solid #777}.b3{background:#e94b45;color:#fff}.b4{background:#3e7bd6;color:#fff}.b5{background:#f2d83c}.b6{background:#269b68;color:#fff}
+.smallinput{padding:9px;font-size:12px;min-height:38px}
+.tabs{position:fixed;bottom:0;left:0;right:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#0d0d0df2;backdrop-filter:blur(15px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);z-index:10}
+.tab{background:none;border:0;color:#888;font-size:10px;padding:6px 2px}.tab span{display:block;font-size:18px;margin-bottom:3px}.tab.active{color:var(--gold2)}
+.page{display:none}.page.active{display:block}
+.ticket{padding:12px;border:1px solid var(--line);border-radius:11px;background:#141414;margin:7px 0;display:flex;justify-content:space-between;align-items:center}
+.ticket b{font-size:18px;letter-spacing:2px;color:var(--gold2)}.ticket small{color:var(--muted);font-size:10px}
+.empty{text-align:center;padding:28px 12px;color:var(--muted);font-size:12px}
+footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
+</style>
+</head>
+<body>
+<header><div><div class="brand">BOAT AI</div><div class="sub">HIGH ODDS ANALYSIS</div></div><div class="pill">PERSONAL EDITION</div></header>
+<main>
+<section id="home" class="page active">
+  <div class="row"><div><div class="muted">YOUR PRIVATE BOAT RACE ANALYST</div><h1>今日の穴を、見抜く。</h1></div><span class="tag">FREE BUILD 01</span></div>
+  <div class="hero"><div class="heroTop"><span>HIGH ODDS MODE</span><span>◆ GOLD STANDARD</span></div><strong>展開から、穴を狙う。</strong><div class="muted">人気だけに流されず、選手・コース・モーターの条件から波乱の芽を探す。</div></div>
+  <div class="stats"><div class="stat"><b>24場</b><span>分析対象</span></div><div class="stat"><b>10点</b><span>買い目上限</span></div><div class="stat"><b>万舟</b><span>予想モード</span></div></div>
+  <div class="section"><div class="row"><h2>レース分析を始める</h2><span class="tag">MANUAL INPUT</span></div><div class="fieldgrid"><div><label>競艇場</label><select id="venueSelect"></select></div><div><label>レース</label><select id="raceSelect"></select></div></div><button class="btn" style="margin-top:13px" onclick="go('analyze')">レース情報を入力する　→</button></div>
+  <div class="section"><h2>クイックメニュー</h2><div class="grid"><button class="btn secondary" onclick="go('venues')">▦　24場一覧</button><button class="btn secondary" onclick="go('history')">◷　予想履歴</button><button class="btn secondary" onclick="go('ledger')">￥　収支管理</button><button class="btn secondary" onclick="go('analyze')">◇　AI分析</button></div></div>
+  <div class="notice">現在は操作確認用の初期版です。実際の出走表・展示・オッズは未接続です。サンプル予想を実レースの予測として使用しないでください。</div>
+</section>
+
+<section id="venues" class="page">
+  <div class="muted">RACECOURSE SELECTOR</div><h1>全国24場</h1><p class="muted">場を選択して分析画面に進めます。開催状況の自動取得は今後の連携機能です。</p>
+  <div class="venuegrid" id="venueGrid"></div>
+</section>
+
+<section id="analyze" class="page">
+  <div class="muted">RACE ANALYSIS</div><h1>レース情報</h1><p class="muted">分かる範囲で入力。未入力の項目は予想ロジックに反映されません。</p>
+  <div class="fieldgrid"><div><label>競艇場</label><select id="aVenue"></select></div><div><label>レース番号</label><select id="aRace"></select></div></div>
+  <div class="section"><h2>水面コンディション</h2><div class="fieldgrid"><div><label>風向</label><select id="wind"><option>不明</option><option>向かい風</option><option>追い風</option><option>横風</option><option>無風</option></select></div><div><label>風速 m/s</label><input id="windSpeed" type="number" min="0" max="20" placeholder="例：3"></div><div><label>波高 cm</label><input id="wave" type="number" min="0" max="100" placeholder="例：4"></div><div><label>展示の印象</label><select id="exhibition"><option>未確認</option><option>1号艇が良い</option><option>内枠が良い</option><option>外枠が良い</option><option>差が小さい</option></select></div></div></div>
+  <div class="section"><h2>6艇データ（任意入力）</h2><p class="muted">選手評価を1〜5で入力。5が高評価。実際の勝率やモーター値を入力する欄ではなく、初期版の簡易評価です。</p><div id="boats"></div></div>
+  <div class="section"><label>狙い方</label><select id="strategy"><option>万舟狙い</option><option>展開穴狙い</option><option>外枠の台頭</option><option>イン崩れ狙い</option></select></div>
+  <button class="btn" onclick="generate()">◇　簡易分析して買い目候補を作る</button>
+  <div id="prediction" class="section"></div>
+</section>
+
+<section id="history" class="page">
+  <div class="muted">PREDICTION LOG</div><h1>予想履歴</h1><p class="muted">作成した候補を端末内に保存します。結果は手入力で記録してください。</p><div id="historyList"></div>
+</section>
+
+<section id="ledger" class="page">
+  <div class="muted">PERFORMANCE TRACKER</div><h1>収支管理</h1><div class="stats"><div class="stat"><b id="invested">¥0</b><span>投資合計</span></div><div class="stat"><b id="returned">¥0</b><span>払戻合計</span></div><div class="stat"><b id="profit">¥0</b><span>収支</span></div></div>
+  <div class="card"><h3>結果を記録</h3><label>対象レース</label><select id="ledgerRace"></select><div class="fieldgrid"><div><label>購入金額（円）</label><input id="stake" type="number" min="0" placeholder="例：1000"></div><div><label>払戻金額（円）</label><input id="payout" type="number" min="0" placeholder="例：0"></div></div><button class="btn" style="margin-top:12px" onclick="saveResult()">収支を保存</button></div><div id="ledgerList" class="section"></div>
+</section>
+<footer>BOAT AI · PERSONAL EDITION<br>予想は不確実です。生活費を使わず、無理のない範囲で。</footer>
+</main>
+<nav class="tabs"><button class="tab active" data-page="home" onclick="go('home')"><span>⌂</span>ホーム</button><button class="tab" data-page="venues" onclick="go('venues')"><span>▦</span>24場</button><button class="tab" data-page="analyze" onclick="go('analyze')"><span>◇</span>AI分析</button><button class="tab" data-page="history" onclick="go('history')"><span>◷</span>履歴・収支</button></nav>
+<script>
+const venues=['桐生','戸田','江戸川','平和島','多摩川','浜名湖','蒲郡','常滑','津','三国','びわこ','住之江','尼崎','鳴門','丸亀','児島','宮島','徳山','下関','若松','芦屋','福岡','唐津','大村'];
+const laneNames=['白','黒','赤','青','黄','緑'];
+let logs=JSON.parse(localStorage.getItem('boatLogs')||'[]'),results=JSON.parse(localStorage.getItem('boatResults')||'[]'),lastTickets=[];
+const $=id=>document.getElementById(id);
+function options(el,arr){$(el).innerHTML=arr.map(x=>`<option>${x}</option>`).join('')}
+['venueSelect','aVenue'].forEach(id=>options(id,venues));['raceSelect','aRace'].forEach(id=>options(id,Array.from({length:12},(_,i)=>(i+1)+'R')));
+options('ledgerRace',['レースを選択',...logs.map((x,i)=>`${i+1}. ${x.venue} ${x.race} (${x.date})`)]);
+$('venueGrid').innerHTML=venues.map(v=>`<button class="venue" onclick="chooseVenue('${v}')">${v}</button>`).join('');
+function buildBoats(){ $('boats').innerHTML=Array.from({length:6},(_,i)=>`<div class="boatrow"><div class="lane b${i+1}">${i+1}</div><input class="smallinput" id="name${i+1}" placeholder="選手名（任意）"><select class="smallinput" id="rating${i+1}"><option value="3">評価 3</option><option value="1">評価 1</option><option value="2">評価 2</option><option value="4">評価 4</option><option value="5">評価 5</option></select></div>`).join('')}
+buildBoats();
+function go(page){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(page).classList.add('active');document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.page===page|| (page==='ledger'&&x.dataset.page==='history')));if(page==='history')renderHistory();if(page==='ledger')renderLedger();window.scrollTo(0,0)}
+function chooseVenue(v){$('venueSelect').value=v;$('aVenue').value=v;document.querySelectorAll('.venue').forEach(b=>b.classList.toggle('active',b.textContent===v));go('analyze')}
+function generate(){
+ const venue=$('aVenue').value,race=$('aRace').value,strategy=$('strategy').value;
+ const ratings=Array.from({length:6},(_,i)=>Number($('rating'+(i+1)).value));
+ const names=Array.from({length:6},(_,i)=>$('name'+(i+1)).value.trim()||`${i+1}号艇`);
+ // transparent heuristic: relative rating, lane bias and user-selected scenario; not a trained model
+ let score=ratings.map((r,i)=>({lane:i+1,score:r*1.0+(i===0?0.45:0)+(i>=3?0.2:0)}));
+ if(strategy==='外枠の台頭')score=score.map(x=>({...x,score:x.score+(x.lane>=4?1.1:0)}));
+ if(strategy==='イン崩れ狙い')score=score.map(x=>({...x,score:x.score+(x.lane===1?-1.0:0)+(x.lane>=3?.45:0)}));
+ if(strategy==='展開穴狙い')score=score.map(x=>({...x,score:x.score+(x.lane>=3?.45:0)}));
+ const sorted=score.sort((a,b)=>b.score-a.score);
+ const first=sorted.slice(0,4).map(x=>x.lane),second=sorted.slice(0,5).map(x=>x.lane),third=sorted.slice(0,6).map(x=>x.lane);
+ let combos=[];
+ for(const a of first)for(const b of second)for(const c of third){if(a!==b&&a!==c&&b!==c)combos.push([a,b,c])}
+ // prioritize less popular outer-lane combinations, but this is a demo heuristic only
+ combos.sort((x,y)=>((y[0]>=3?2:0)+(y[1]>=3?1:0)+(y[2]>=4?1:0))-((x[0]>=3?2:0)+(x[1]>=3?1:0)+(x[2]>=4?1:0)));
+ lastTickets=combos.slice(0,10);
+ const id=Date.now(),date=new Date().toLocaleDateString('ja-JP');
+ const rec={id,venue,race,strategy,date,tickets:lastTickets,ratings,names};
+ logs.unshift(rec);logs=logs.slice(0,100);localStorage.setItem('boatLogs',JSON.stringify(logs));
+ $('prediction').innerHTML=`<div class="card"><div class="row"><h2>買い目候補</h2><span class="tag">最大10点</span></div><div class="notice">これは入力した主観評価と固定ルールで作った動作確認用候補です。実際の選手成績・展示・オッズを使ったAI予想ではありません。確率・万舟期待度は未算出です。</div><p class="muted">${venue} ${race} · ${strategy}</p>${lastTickets.map((t,i)=>`<div class="ticket"><div><small>候補 ${String(i+1).padStart(2,'0')}</small><br><b>${t.join('-')}</b></div><button class="btn secondary" style="width:auto;padding:8px 12px" onclick="copyText('${t.join('-')}')">コピー</button></div>`).join('')}<button class="btn" onclick="go('history')">履歴に保存済み · 履歴を見る</button></div>`;
+}
+function copyText(t){if(navigator.clipboard){navigator.clipboard.writeText(t).then(()=>alert('買い目 '+t+' をコピーしました')).catch(()=>alert(t))}else alert(t)}
+function renderHistory(){ $('historyList').innerHTML=logs.length?logs.map(x=>`<div class="card" style="margin:9px 0"><div class="row"><b>${x.venue} ${x.race}</b><span class="tag">${x.date}</span></div><p class="muted">${x.strategy} · ${x.tickets.length}点</p><div class="gold">${x.tickets.map(t=>t.join('-')).join('　/　')}</div><button class="btn ghost" style="margin-top:10px" onclick="deleteLog(${x.id})">この履歴を削除</button></div>`).join(''):'<div class="empty">まだ予想履歴がありません。AI分析から候補を作成してください。</div>'}
+function deleteLog(id){logs=logs.filter(x=>x.id!==id);localStorage.setItem('boatLogs',JSON.stringify(logs));renderHistory()}
+function saveResult(){const idx=$('ledgerRace').selectedIndex-1;if(idx<0||!logs[idx]){alert('対象レースを選択してください');return}const stake=Number($('stake').value||0),payout=Number($('payout').value||0);if(stake<0||payout<0){alert('金額を確認してください');return}results.unshift({id:Date.now(),race:logs[idx].venue+' '+logs[idx].race,date:new Date().toLocaleDateString('ja-JP'),stake,payout});localStorage.setItem('boatResults',JSON.stringify(results));$('stake').value='';$('payout').value='';renderLedger()}
+function renderLedger(){const invested=results.reduce((s,x)=>s+x.stake,0),returned=results.reduce((s,x)=>s+x.payout,0),profit=returned-invested;$('invested').textContent='¥'+invested.toLocaleString();$('returned').textContent='¥'+returned.toLocaleString();$('profit').textContent=(profit<0?'−':'')+'¥'+Math.abs(profit).toLocaleString();$('ledgerList').innerHTML=results.length?results.map(x=>`<div class="ticket"><div><b style="font-size:13px">${x.race}</b><br><small>${x.date} · 投資 ¥${x.stake.toLocaleString()} / 払戻 ¥${x.payout.toLocaleString()}</small></div><strong class="${x.payout-x.stake>=0?'gold':''}">${x.payout-x.stake>=0?'+':'−'}¥${Math.abs(x.payout-x.stake).toLocaleString()}</strong></div>`).join(''):'<div class="empty">収支記録はまだありません。</div>'}
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>

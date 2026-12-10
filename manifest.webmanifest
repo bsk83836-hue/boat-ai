@@ -1,0 +1,9 @@
+{
+  "name": "BOAT AI - High Odds Analysis",
+  "short_name": "BOAT AI",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#090909",
+  "theme_color": "#090909",
+  "description": "個人用・穴狙い競艇分析アプリ"
+}
