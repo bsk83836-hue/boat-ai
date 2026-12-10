@@ -120,7 +120,7 @@ $('venueGrid').innerHTML=venues.map(v=>`<button class="venue" onclick="chooseVen
 const apiStadiumNumbers=Object.fromEntries(venues.map((v,i)=>[v,String(i+1)]));
 const apiWindNames={1:"北",2:"北北東",3:"北東",4:"東北東",5:"東",6:"東南東",7:"南東",8:"南南東",9:"南",10:"南南西",11:"南西",12:"西南西",13:"西",14:"西北西",15:"北西",16:"北北西",17:"無風"};
 function apiEsc(v){return String(v??"—").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))}
-async async function loadRaceData(){
+async function loadRaceData(){
  const btn=$('loadApiBtn');btn.disabled=true;btn.textContent='取得中…';$('apiData').innerHTML='';
  $('apiStatus').textContent='公開データを取得しています…';
  try{
