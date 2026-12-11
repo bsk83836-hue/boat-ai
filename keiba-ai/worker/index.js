@@ -80,7 +80,12 @@ function parseGradedRaces(html, year) {
 }
 
 async function getGradedRaceCalendar(year) {
-  const sourceUrl = `https://www.jra.go.jp/datafile/seiseki/replay/${year}/jyusyo.html`;
+  // Both hosts below are official JRA public sites. This is an alternate
+  // published host, not an attempt to evade access controls.
+  const sources = [
+    `https://jra.jp/datafile/seiseki/replay/${year}/jyusyo.html`,
+    `https://www.jra.go.jp/datafile/seiseki/replay/${year}/jyusyo.html`,
+  ];
   const cacheKey = new Request(`https://keiba-ai-api.internal/cache/graded-calendar/${year}`);
   const cache = caches.default;
 
@@ -92,51 +97,66 @@ async function getGradedRaceCalendar(year) {
     });
   }
 
-  const upstream = await fetch(sourceUrl, {
-    headers: {
-      "User-Agent": "KEIBA-AI-private-calendar/0.2.0",
-      "Accept": "text/html",
-    },
-    cf: { cacheTtl: 21600, cacheEverything: true },
-  });
+  const failures = [];
+  for (const sourceUrl of sources) {
+    let upstream;
+    try {
+      upstream = await fetch(sourceUrl, {
+        headers: {
+          "User-Agent": "KEIBA-AI-private-calendar/0.2.1 (personal use)",
+          "Accept": "text/html",
+        },
+        cf: { cacheTtl: 21600, cacheEverything: true },
+      });
+    } catch (error) {
+      failures.push({
+        source: sourceUrl,
+        error: error instanceof Error ? error.message : "Network error",
+      });
+      continue;
+    }
 
-  if (!upstream.ok) {
-    return json({
-      ok: false,
-      error: "JRA public calendar could not be retrieved",
-      upstreamStatus: upstream.status,
+    if (!upstream.ok) {
+      failures.push({ source: sourceUrl, upstreamStatus: upstream.status });
+      continue;
+    }
+
+    const html = await upstream.text();
+    const races = parseGradedRaces(html, year);
+
+    if (races.length === 0) {
+      failures.push({
+        source: sourceUrl,
+        error: "Page loaded, but no graded races matched the expected table format.",
+      });
+      continue;
+    }
+
+    const payload = {
+      ok: true,
+      year,
+      count: races.length,
+      races,
       source: sourceUrl,
-    }, 502);
+      fetchedAt: new Date().toISOString(),
+      cache: "MISS",
+      note: "Public JRA graded-race listing only. Entries and odds are not included.",
+    };
+
+    const cacheResponse = new Response(JSON.stringify(payload), {
+      headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=21600" },
+    });
+    await cache.put(cacheKey, cacheResponse);
+
+    return json(payload, 200, { "Cache-Control": "public, max-age=3600" });
   }
 
-  const html = await upstream.text();
-  const races = parseGradedRaces(html, year);
-
-  if (races.length === 0) {
-    return json({
-      ok: false,
-      error: "No graded races could be parsed. The source layout may have changed.",
-      source: sourceUrl,
-    }, 502);
-  }
-
-  const payload = {
-    ok: true,
-    year,
-    count: races.length,
-    races,
-    source: sourceUrl,
-    fetchedAt: new Date().toISOString(),
-    cache: "MISS",
-    note: "Public JRA graded-race listing only. Entries and odds are not included.",
-  };
-
-  const cacheResponse = new Response(JSON.stringify(payload), {
-    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=21600" },
-  });
-  await cache.put(cacheKey, cacheResponse);
-
-  return json(payload, 200, { "Cache-Control": "public, max-age=3600" });
+  return json({
+    ok: false,
+    error: "All official JRA public calendar sources were unavailable or could not be parsed.",
+    attempts: failures,
+    note: "No access-control bypass is attempted. If the official hosts reject Worker requests, use an authorized data source or a manual official download workflow.",
+  }, 502);
 }
 
 export default {
@@ -155,7 +175,7 @@ export default {
       return json({
         ok: true,
         service: "KEIBA AI API",
-        version: "0.2.0",
+        version: "0.2.1",
         status: "calendar-prototype",
         dataSourceConnected: false,
         supportedScope: "JRA graded stakes races only",
