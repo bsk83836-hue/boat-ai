@@ -2,8 +2,7 @@
  * KEIBA AI API - Cloudflare Worker
  *
  * 初期版: ヘルスチェックとAPIの土台。
- * まだJRAデータの取得は実装していません。
- * データソースの利用条件・安定性を確認してから接続します。
+ * JRAデータの取得は、利用条件と安定性を確認してから実装します。
  */
 
 const corsHeaders = {
@@ -24,7 +23,7 @@ function json(data, status = 200) {
 }
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request) {
     const url = new URL(request.url);
 
     if (request.method === "OPTIONS") {
@@ -39,7 +38,7 @@ export default {
       return json({
         ok: true,
         service: "KEIBA AI API",
-        version: "0.1.0",
+        version: "0.1.1",
         status: "starter",
         dataSourceConnected: false,
         message: "API server is running. JRA data integration is not configured yet.",
