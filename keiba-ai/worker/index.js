@@ -1,8 +1,9 @@
 /**
  * KEIBA AI API - Cloudflare Worker
  *
- * 初期版: ヘルスチェックとAPIの土台。
- * JRAデータの取得は、利用条件と安定性を確認してから実装します。
+ * 重賞カレンダー取得の初期実装。
+ * JRAの公開重賞一覧ページのみを低頻度・キャッシュ付きで参照します。
+ * 出馬表・オッズ・会員向け情報の取得は行いません。
  */
 
 const corsHeaders = {
@@ -11,15 +12,131 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type",
 };
 
-function json(data, status = 200) {
+function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data, null, 2), {
     status,
     headers: {
       ...corsHeaders,
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      ...extraHeaders,
     },
   });
+}
+
+function decodeHtml(value) {
+  return value
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parseGradedRaces(html, year) {
+  const races = [];
+  const rows = html.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) || [];
+
+  for (const row of rows) {
+    const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)]
+      .map((match) => decodeHtml(match[1]));
+
+    if (cells.length < 7) continue;
+
+    const dateText = cells[0];
+    const raceLabel = cells[1];
+    if (!/^\d{1,2}月\d{1,2}日/.test(dateText)) continue;
+    if (!/^G[ⅠⅡⅢ]/.test(raceLabel)) continue;
+
+    const dateMatch = dateText.match(/^(\d{1,2})月(\d{1,2})日/);
+    if (!dateMatch) continue;
+
+    const gradeMatch = raceLabel.match(/^(G[ⅠⅡⅢ])/);
+    const raceName = raceLabel.replace(/^G[ⅠⅡⅢ]\s*/, "").trim();
+
+    races.push({
+      date: `${year}-${String(Number(dateMatch[1])).padStart(2, "0")}-${String(Number(dateMatch[2])).padStart(2, "0")}`,
+      dateLabel: dateText,
+      grade: gradeMatch ? gradeMatch[1] : null,
+      name: raceName,
+      venue: cells[2] || null,
+      ageCondition: cells[3] || null,
+      course: cells[4] || null,
+      winner: cells[5] || null,
+      jockey: cells[6] || null,
+      resultAvailable: Boolean(cells[7] && cells[7] !== "-"),
+    });
+  }
+
+  return races;
+}
+
+async function getGradedRaceCalendar(year) {
+  const sourceUrl = `https://www.jra.go.jp/datafile/seiseki/replay/${year}/jyusyo.html`;
+  const cacheKey = new Request(`https://keiba-ai-api.internal/cache/graded-calendar/${year}`);
+  const cache = caches.default;
+
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    const data = await cached.json();
+    return json({ ...data, cache: "HIT" }, 200, {
+      "Cache-Control": "public, max-age=3600",
+    });
+  }
+
+  const upstream = await fetch(sourceUrl, {
+    headers: {
+      "User-Agent": "KEIBA-AI-private-calendar/0.2.0",
+      "Accept": "text/html",
+    },
+    cf: { cacheTtl: 21600, cacheEverything: true },
+  });
+
+  if (!upstream.ok) {
+    return json({
+      ok: false,
+      error: "JRA public calendar could not be retrieved",
+      upstreamStatus: upstream.status,
+      source: sourceUrl,
+    }, 502);
+  }
+
+  const html = await upstream.text();
+  const races = parseGradedRaces(html, year);
+
+  if (races.length === 0) {
+    return json({
+      ok: false,
+      error: "No graded races could be parsed. The source layout may have changed.",
+      source: sourceUrl,
+    }, 502);
+  }
+
+  const payload = {
+    ok: true,
+    year,
+    count: races.length,
+    races,
+    source: sourceUrl,
+    fetchedAt: new Date().toISOString(),
+    cache: "MISS",
+    note: "Public JRA graded-race listing only. Entries and odds are not included.",
+  };
+
+  const cacheResponse = new Response(JSON.stringify(payload), {
+    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=21600" },
+  });
+  await cache.put(cacheKey, cacheResponse);
+
+  return json(payload, 200, { "Cache-Control": "public, max-age=3600" });
 }
 
 export default {
@@ -38,11 +155,12 @@ export default {
       return json({
         ok: true,
         service: "KEIBA AI API",
-        version: "0.1.1",
-        status: "starter",
+        version: "0.2.0",
+        status: "calendar-prototype",
         dataSourceConnected: false,
-        message: "API server is running. JRA data integration is not configured yet.",
         supportedScope: "JRA graded stakes races only",
+        implemented: ["public graded-race calendar prototype"],
+        notImplemented: ["race card", "odds", "horse history", "results import", "prediction engine"],
         updatedAt: new Date().toISOString(),
       });
     }
@@ -52,19 +170,39 @@ export default {
         ok: true,
         dataSourceConnected: false,
         features: {
-          gradedRaceCalendar: false,
+          gradedRaceCalendar: "prototype",
           raceCard: false,
           odds: false,
           results: false,
         },
-        note: "No race data is fabricated. Connect a permitted and reliable data source before enabling predictions.",
+        note: "Calendar source is a public JRA page and must be verified in deployment. No race data is fabricated.",
       });
+    }
+
+    if (url.pathname === "/api/calendar") {
+      const yearValue = url.searchParams.get("year") || String(new Date().getFullYear());
+      if (!/^20\d{2}$/.test(yearValue)) {
+        return json({ ok: false, error: "Invalid year. Use YYYY." }, 400);
+      }
+      const year = Number(yearValue);
+      if (year < 2002 || year > new Date().getFullYear() + 1) {
+        return json({ ok: false, error: "Year is outside the supported range." }, 400);
+      }
+      try {
+        return await getGradedRaceCalendar(year);
+      } catch (error) {
+        return json({
+          ok: false,
+          error: "Calendar retrieval failed",
+          detail: error instanceof Error ? error.message : "Unknown error",
+        }, 502);
+      }
     }
 
     return json({
       ok: false,
       error: "Not found",
-      availableEndpoints: ["/health", "/api/status"],
+      availableEndpoints: ["/health", "/api/status", "/api/calendar?year=2026"],
     }, 404);
   },
 };
