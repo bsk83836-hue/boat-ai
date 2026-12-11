@@ -27,6 +27,7 @@ footer{text-align:center;color:#777;font-size:10px;margin-top:24px;line-height:1
 <section class="card"><h2>HORSE DATA / 出走馬データ</h2><p class="hint">馬名・単勝オッズ・近走評価は必須ではありません。分かる項目だけ入力してね。評価は入力データを使った参考スコアで、的中確率ではありません。</p>
 <div id="runners"></div><button class="secondary" id="add">＋ 出走馬を追加</button><button id="analyze">AIレース分析を実行</button><button class="secondary" id="clear">入力をクリア</button></section>
 <section id="output" class="card" hidden><h2>AI ANALYSIS RESULT</h2><div id="verdict"></div><div id="picks"></div><p class="hint">スコアは入力内容に基づく比較用の目安です。勝率・期待値・的中を保証しません。情報不足なら見送りも有効な判断です。</p></section>
+<section class="card" id="recordCard"><h2>RESULT TRACKING / 成績記録</h2><p class="hint">分析後に着順と、的中した買い目の払戻金（100円あたり）を入力して記録できます。記録はこの端末内に保存されます。</p><div class="grid"><div class="field"><label>1着 馬番</label><input id="finish1" type="number" min="1" max="18" placeholder="例 3"></div><div class="field"><label>2着 馬番</label><input id="finish2" type="number" min="1" max="18" placeholder="例 7"></div><div class="field"><label>3着 馬番</label><input id="finish3" type="number" min="1" max="18" placeholder="例 2"></div></div><div id="payoutInputs"></div><button id="saveResult">今回の結果を記録</button><div id="stats" class="result"></div><div id="history"></div></section>
 <section class="card"><h2>FREE DEVELOPMENT / 開発方針</h2><div class="hint">現在は手入力データを分析する無料版です。今後は利用条件を確認できた無料データのみを対象に、開催・出馬表の取得方法を検討します。有料APIや月額サービスは接続しません。公式サイトの情報も、閲覧可能であることと自動取得・再利用が許可されていることは別なので、規約を確認してから対応します。</div></section>
 <footer>KEIBA AI • JRA CENTRAL RACING<br>予想は参考情報です。生活費を使わず、無理のない範囲で。購入しない「見送り」も選択肢です。</footer>
 <script>
@@ -48,8 +49,38 @@ $('analyze').onclick=()=>{
  const scored=horses.map(h=>{const form=h.form?Math.max(1,Math.min(10,Number(h.form))):5;const fit=h.fit?Number(h.fit):5;const odds=Number(h.odds);const market=odds>0?Math.max(1,Math.min(10,11-Math.log(odds)*2)):5;const score=form*4+fit*2.5+market*1.5+5;return {...h,score:Math.round(score*10)/10}}).sort((a,b)=>b.score-a.score||a.horseNo-b.horseNo);
  const top=scored[0],gap=top.score-scored[1].score,verdict=gap>=10?'評価上位・軸候補':gap>=4?'上位拮抗・相手比較':'混戦・見送りも検討';
  $('verdict').innerHTML='<div class="pill">'+$('date').value+'</div><div class="pill">'+$('venue').value+' '+$('race').value+'R</div><div class="pill">'+$('distance').value+'m '+$('surface').value+' / '+$('going').value+'</div><div class="result"><div class="rank">TOP RATED</div><div class="horse">'+top.frame+'枠 '+top.horseNo+'番 '+top.name+'</div><div class="score">比較スコア '+top.score+' / 100</div><strong>'+verdict+'</strong></div>';
- $('picks').innerHTML=scored.slice(0,5).map((h,i)=>'<div class="result"><div class="rank">RANK '+(i+1)+'</div><b>'+h.frame+'枠 '+h.horseNo+'番 '+h.name+'</b><div class="score">比較スコア '+h.score+'　単勝 '+(h.odds||'未入力')+'倍<br>騎手：'+(h.jockey||'未入力')+'　脚質：'+(h.style||'未入力')+'</div></div>').join('');
+ const ranked=scored.slice(0,5);
+ $('picks').innerHTML=ranked.map((h,i)=>'<div class="result"><div class="rank">RANK '+(i+1)+'</div><b>'+h.frame+'枠 '+h.horseNo+'番 '+h.name+'</b><div class="score">比較スコア '+h.score+'　単勝 '+(h.odds||'未入力')+'倍<br>騎手：'+(h.jockey||'未入力')+'　脚質：'+(h.style||'未入力')+'</div></div>').join('');
+ const pairs=(a,b)=>[Math.min(a,b),Math.max(a,b)].join('-');
+ const tickets=[];
+ if(ranked.length>=2){tickets.push({type:'馬連',a:ranked[0].horseNo,b:ranked[1].horseNo});}
+ if(ranked.length>=3){tickets.push({type:'馬連',a:ranked[0].horseNo,b:ranked[2].horseNo});}
+ if(ranked.length>=4){tickets.push({type:'馬連',a:ranked[0].horseNo,b:ranked[3].horseNo});}
+ if(ranked.length>=2){tickets.push({type:'ワイド',a:ranked[0].horseNo,b:ranked[1].horseNo});}
+ if(ranked.length>=3){tickets.push({type:'ワイド',a:ranked[0].horseNo,b:ranked[2].horseNo});}
+ window.keibaCurrent={date:$('date').value,venue:$('venue').value,race:$('race').value,tickets};
+ $('picks').insertAdjacentHTML('beforeend','<h2 style="margin-top:18px">RECOMMENDED TICKETS / 厳選買い目</h2>'+tickets.map((t,i)=>'<div class="result"><div class="rank">PICK '+(i+1)+' / '+t.type+'</div><b>'+t.a+' - '+t.b+'</b><div class="score">各100円想定</div></div>').join(''));
+ $('payoutInputs').innerHTML=tickets.map((t,i)=>'<div class="field" style="margin:8px 0"><label>'+t.type+' '+t.a+'-'+t.b+' 払戻金（100円あたり・的中時のみ）</label><input class="payout" data-index="'+i+'" type="number" min="0" placeholder="外れ・未入力は0円"></div>').join('');
  $('output').hidden=false;$('output').scrollIntoView({behavior:'smooth'});save();
 };
+
+function readHistory(){try{return JSON.parse(localStorage.getItem('keiba-ai-history')||'[]')}catch(e){return []}}
+function renderStats(){
+ const rows=readHistory(), stake=rows.reduce((s,r)=>s+r.tickets.length*100,0), returns=rows.reduce((s,r)=>s+(r.returnYen||0),0), hits=rows.reduce((s,r)=>s+(r.hitCount||0),0), total=rows.reduce((s,r)=>s+r.tickets.length,0);
+ $('stats').innerHTML='<b>累計成績</b><div class="score">記録レース：'+rows.length+'　買い目：'+total+'点<br>的中買い目：'+hits+'点　買い目的中率：'+(total?(hits/total*100).toFixed(1):'0.0')+'%<br>購入想定額：'+stake.toLocaleString()+'円　払戻合計：'+returns.toLocaleString()+'円<br>回収率：'+(stake?(returns/stake*100).toFixed(1):'0.0')+'%</div>';
+ $('history').innerHTML=rows.slice().reverse().slice(0,10).map(r=>'<div class="score" style="padding:8px 0;border-bottom:1px solid #383126">'+r.date+' '+r.venue+' '+r.race+'R：的中 '+r.hitCount+'/'+r.tickets.length+'点、払戻 '+(r.returnYen||0)+'円</div>').join('');
+}
+$('saveResult').onclick=()=>{
+ const cur=window.keibaCurrent;if(!cur||!cur.tickets.length){alert('先にレース分析を実行してね');return}
+ const first=Number($('finish1').value),second=Number($('finish2').value),third=Number($('finish3').value);
+ if(!first||!second||!third||new Set([first,second,third]).size!==3){alert('1〜3着の馬番を重複なく入力してね');return}
+ const payouts=[...document.querySelectorAll('.payout')].map(x=>Math.max(0,Number(x.value)||0));
+ let hitCount=0,returnYen=0;
+ const tickets=cur.tickets.map((t,i)=>{const hit=t.type==='馬連'?((t.a===first&&t.b===second)||(t.a===second&&t.b===first)):[first,second,third].includes(t.a)&&[first,second,third].includes(t.b);if(hit){hitCount++;returnYen+=payouts[i]||0}return {...t,hit}});
+ const rows=readHistory();rows.push({date:cur.date,venue:cur.venue,race:cur.race,finish:[first,second,third],tickets,hitCount,returnYen});
+ try{localStorage.setItem('keiba-ai-history',JSON.stringify(rows));renderStats();alert('結果を保存したよ！')}catch(e){alert('保存できませんでした。端末の空き容量を確認してね')}
+};
+renderStats();
+
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>
