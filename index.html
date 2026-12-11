@@ -314,6 +314,39 @@ function renderRaceScenario(score,names){
  const block=(t,v)=>'<div class="ticket" style="display:block"><b>'+t+'</b><div style="margin-top:7px;font-size:13px;line-height:1.8;color:#e8e0d1">'+v+'</div></div>';
  return '<div class="card"><div class="row"><h2>AI展開予想</h2><span class="tag">艇別根拠つき</span></div><div class="notice"><b>攻めの中心：</b>'+fmt(attack)+'（'+style+'）<br><b>先頭候補：</b>'+fmt(first)+'　<b>相手筆頭：</b>'+fmt(second)+'</div>'+block('① スタート・スリット',start)+block('② 1マークの攻防',attackText+' '+mark)+block('③ バックストレッチ',back)+block('④ 2マーク・最終周回',turn)+block('⑤ 見立てが崩れる条件',risk)+'<h3>上位艇の根拠</h3><div class="muted">'+evidence+'<br>直前情報 '+dataCount+'/6艇・直近成績 '+recentCount+'/6艇。水面：'+apiEsc(conditions)+'</div><p class="muted">公開データと入力評価を組み合わせたルールベース予想。着順を保証するものではありません。</p></div>';
 }
+
+function buildRaceConditionAnalysis(score){
+ const rows=lastRaceRows||[],ranked=score.slice().sort((a,b)=>b.score-a.score),lane1=score.find(x=>x.lane===1),outside=score.filter(x=>x.lane>=2).sort((a,b)=>b.score-a.score)[0];
+ const times=rows.map(x=>Number(x.exhibition)).filter(Number.isFinite),hasTimes=times.length>=4,spread=hasTimes?Math.max(...times)-Math.min(...times):null;
+ const motorValues=rows.filter(x=>x.motor2!=null&&Number.isFinite(Number(x.motor2))).map(x=>Number(x.motor2));
+ const motorSpread=motorValues.length>=4?Math.max(...motorValues)-Math.min(...motorValues):null;
+ const wind=Number($('windSpeed').value),wave=Number($('wave').value);
+ const gap=lane1&&outside?outside.score-lane1.score:0;
+ let upset=42+Math.max(0,gap)*5+(spread==null?0:Math.min(12,spread*18))+(Number.isFinite(wind)?Math.min(12,wind*1.8):0)+(Number.isFinite(wave)?Math.min(8,wave*.8):0)+(motorSpread==null?0:Math.min(8,motorSpread*.18));
+ upset=Math.max(0,Math.min(100,Math.round(upset)));
+ const label=upset>=68?'荒れやすい':upset>=48?'中間・波乱含み':'比較的堅め';
+ const tone=upset>=68?'#e28b78':upset>=48?'#c9a45c':'#72c69b';
+ const count=fn=>rows.filter(fn).length;
+ const previewCount=count(x=>x.exhibition!=null||x.start!=null);
+ const motorCount=count(x=>x.motor2!=null||x.motor3!=null);
+ const rateCount=count(x=>x.national!=null||x.local!=null);
+ const stretchCount=Array.from({length:6},(_,i)=>$('stretch'+(i+1))?.value).filter(v=>v!=null).length;
+ const turnCount=Array.from({length:6},(_,i)=>$('turn'+(i+1))?.value).filter(v=>v!=null).length;
+ const fmt=v=>Number.isFinite(v)?v.toFixed(1):'未取得';
+ const metric=(name,value,sub)=>'<div class="ticket" style="display:block"><div class="row"><b>'+name+'</b><strong>'+value+'</strong></div><small class="muted">'+sub+'</small></div>';
+ const conditions=[];
+ if(Number.isFinite(wind))conditions.push('風速 '+wind+'m/s');else conditions.push('風速 未取得');
+ if(Number.isFinite(wave))conditions.push('波高 '+wave+'cm');else conditions.push('波高 未取得');
+ if(hasTimes)conditions.push('展示タイム差 '+spread.toFixed(2)+'秒');else conditions.push('展示タイム不足（'+times.length+'/6艇）');
+ const comment=upset>=68
+  ?'軸を固定しすぎない波乱想定。センター・外枠の攻めが届く条件を確認し、10点候補には展開穴を残す。'
+  :upset>=48
+  ?'本線を置きつつ、スタートや1マークの競りで着順が入れ替わる想定。おすすめ5点は本線と展開穴をバランスさせる。'
+  :'内枠・上位評価を中心に組み立てる想定。ただし展示や風の情報が不足していれば、堅いと断定せず見送りも検討。';
+ const motorText=motorCount?motorCount+'/6艇のモーター連対率を取得（今節の足そのものではなく、モーターの通算指標）':'未取得。モーター評価を予想に反映できていません。';
+ const formText='今節成績・節間の足色は、このデータソースでは確認できていないため未評価。展示タイムと目視の伸び足・回り足を別々に表示します。';
+ return '<div class="card" style="margin-bottom:12px"><div class="row"><h2>荒れ度・レース傾向</h2><span class="tag" style="color:'+tone+';border-color:'+tone+'">'+label+'</span></div><div class="row" style="align-items:baseline"><strong style="font-size:34px;color:'+tone+'">'+upset+'/100</strong><small class="muted">荒れ要素スコア（的中確率ではありません）</small></div><div style="height:8px;background:#302a1e;border-radius:8px;overflow:hidden"><div style="height:100%;width:'+upset+'%;background:'+tone+'"></div></div><p class="muted">'+apiEsc(comment)+'</p><h3>判断に使った水面・展示情報</h3>'+metric('水面コンディション',conditions.join(' ／ '),'風向：'+apiEsc($('wind').value)+'。場ごとのスタート方向を照合できないため、向かい風・追い風とは断定しません。')+metric('展示タイム',hasTimes?'取得 '+times.length+'/6艇':'不足 '+times.length+'/6艇',hasTimes?'展示タイム差 '+spread.toFixed(2)+'秒。小さいほど速い。':'展示タイムが揃っていないため、展示比較の信頼性は低め。')+metric('モーター評価',motorCount+'/6艇',motorText)+metric('今節の足評価','未取得',formText)+metric('目視の足評価','伸び '+stretchCount+'/6 ・回り '+turnCount+'/6','入力された伸び足・回り足の評価を別々に加点。未入力は中立扱い。')+metric('選手成績','全国・当地 '+rateCount+'/6艇','勝率情報の取得範囲。直近30走分析は実行済みの場合のみ別途反映。')+'</div>';
+}
 function generate(){
  const venue=$('aVenue').value,race=$('aRace').value,strategy=$('strategy').value;
  const ratings=Array.from({length:6},(_,i)=>Number($('rating'+(i+1)).value));
@@ -369,7 +402,7 @@ function generate(){
  const singlePick=lastTickets[0],singleConfidence=singlePick?confidenceFor(singlePick):0;
  const verdictHtml='<div class="card" style="margin:12px 0;border:1px solid #9b7a3c;background:linear-gradient(135deg,#241d10,#121212)"><div class="row"><b>レース判断：'+verdict.name+'</b><strong style="font-size:26px;color:var(--gold2)">'+confidence+'%</strong></div><div style="font-size:13px;line-height:1.7">'+verdict.desc+'</div><small class="muted">AI信頼度目安（的中確率ではありません） · 72%以上=勝負候補／58〜71%=慎重／57%以下=見送り推奨</small></div>';
  $('prediction').innerHTML=`<div class="card"><div class="row"><h2>買い目候補</h2><span class="tag">最大10点</span></div><div class="notice">${dataReady?'直近30走・コース別成績・取得できたモーター／勝率データを加点したルールベース評価です。':'選手分析データが未取得のため、手動評価と枠順を中心にした簡易候補です。先に選手分析ページで直近30走を取得すると成績が反映されます。'} 表示％はデータ充実度と評価のまとまりを示すAI信頼度目安で、的中確率ではありません。オッズを使った期待値判定・実測的中率による校正は未実装です。</div>${verdictHtml}<div class="card" style="margin:12px 0;border-color:#9b7a3c;background:linear-gradient(135deg,#241d10,#121212)"><div class="row"><span class="gold">AIスイチ候補 · 1点</span><span class="tag">最上位評価</span></div><div style="font-size:32px;font-weight:800;color:var(--gold2);letter-spacing:3px;margin:10px 0">${singlePick?singlePick.join('-'):'—'}</div><div class="row"><div><strong style="font-size:25px;color:var(--gold2)">${singleConfidence}%</strong><br><small class="muted">買い目評価目安（的中確率ではありません）</small></div><button class="btn secondary" style="width:auto" onclick="copyText('${singlePick?singlePick.join('-'):''}')">1点コピー</button></div><p class="muted" style="margin-bottom:0">資金を抑えたい場合の候補。順位が低い候補は無理に買わず、見送りも選択肢です。</p></div><h3>艇別評価順位</h3>${score.slice().sort((a,b)=>b.score-a.score).map(x=>{const row=lastRaceRows.find(r=>r.lane===x.lane);return '<div class="ticket"><div><b>'+x.lane+'号艇 '+apiEsc(names[x.lane-1])+'</b><br><small>'+apiEsc(x.parts)+'</small></div><div style="text-align:right"><strong>'+x.grade+'</strong><br><small>'+x.points+'/100</small></div></div>'}).join('')}<p class="muted">${venue} ${race} · ${strategy}</p><h3>AIおすすめ5点</h3><div class="notice">10点候補の評価上位5点を厳選しています。履歴でおすすめ5点と10点候補の的中率を別々に集計します。</div>${lastTickets.slice(0,5).map((t,i)=>`<div class="ticket"><div><small>おすすめ ${i+1}位 · AI評価目安 ${confidenceFor(t)}%</small><br><b>${t.join('-')}</b></div><button class="btn secondary" style="width:auto;padding:8px 12px" onclick="copyText('${t.join('-')}')">コピー</button></div>`).join('')}<h3 style="margin-top:16px">10点の全候補</h3>${lastTickets.slice(5).map((t,i)=>`<div class="ticket"><div><small>追加候補 ${i+6}位</small><br><b>${t.join('-')}</b></div></div>`).join('')}<button class="btn" onclick="go('history')">履歴に保存済み · 履歴を見る</button></div>`;
- $('scenarioPrediction').innerHTML=renderRaceScenario(score,names,confidence);
+ $('scenarioPrediction').innerHTML=buildRaceConditionAnalysis(score)+renderRaceScenario(score,names,confidence);
  $('prediction').innerHTML+='<div class="card" id="oddsPanel"><div class="row"><h3>オッズ・市場評価</h3><button class="btn secondary" style="width:auto;padding:8px 12px" onclick="loadRaceOdds()">再取得</button></div><div class="muted">公開オッズデータを自動取得します。配信元の更新は約30分間隔のため、公式サイトの最新オッズとは時間差が出る場合があります。</div><div id="oddsData" class="api-status">自動取得を開始します…</div></div>';loadRaceOdds();
 }
 async function scanTodayRaces(){
