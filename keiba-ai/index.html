@@ -16,6 +16,7 @@ footer{text-align:center;color:#777;font-size:10px;margin-top:24px;line-height:1
 </style></head>
 <body>
 <header><div class="logo">JAPAN RACING ANALYSIS</div><div class="brand">KEIBA AI</div><div class="sub">CENTRAL RACING • BLACK & GOLD</div></header>
+<section class="card" id="connectionCard"><h2>DATA CONNECTION / データ接続状況</h2><div id="apiStatus" class="hint">API接続を確認しています…</div><p class="hint">APIが接続できても、JRAの出馬表・オッズ・過去成績が自動取得できているとは限りません。取得できたデータだけを予想に使用します。</p><a href="https://jra.jp/datafile/seiseki/replay/" target="_blank" rel="noopener" style="color:#e3c36e;font-size:12px">JRA公式 重賞レース成績一覧を開く ↗</a></section>
 <section class="card"><h2>RACE SELECT / レース設定</h2><div class="grid">
 <div class="field"><label>開催日</label><input id="date" type="date"></div>
 <div class="field"><label>競馬場</label><select id="venue"><option>東京</option><option>中山</option><option>阪神</option><option>京都</option><option>中京</option><option>新潟</option><option>福島</option><option>小倉</option><option>札幌</option><option>函館</option></select></div>
@@ -41,6 +42,21 @@ function snapshot(){return {date:$('date').value,venue:$('venue').value,race:$('
 function save(){try{localStorage.setItem('keiba-ai-data',JSON.stringify(snapshot()))}catch(e){}}
 function restore(){try{const s=JSON.parse(localStorage.getItem('keiba-ai-data')||'null');if(!s)return;['date','venue','race','distance','surface','going'].forEach(k=>{if(s[k]!=null)$(k).value=s[k]});if(s.count>18){while(count<s.count){card(++count)}};(s.rows||[]).forEach((row,i)=>{const c=document.querySelectorAll('.horse-card')[i];if(c)Object.entries(row).forEach(([k,v])=>{const el=c.querySelector('.'+k);if(el)el.value=v})})}catch(e){}}
 $('openJra').onclick=()=>window.open('https://www.jra.go.jp/keiba/','_blank','noopener');
+async function checkApi(){
+ const box=$('apiStatus');
+ try{
+  const response=await fetch('https://keiba-ai-api.bsk83836.workers.dev/api/status',{cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const data=await response.json();
+  const apiOk=data.ok===true;
+  const calendar=data.features&&data.features.gradedRaceCalendar==='prototype';
+  const connected=data.dataSourceConnected===true;
+  box.innerHTML='<span class="pill">'+(apiOk?'API接続OK':'API応答異常')+'</span><span class="pill">'+(connected?'データソース接続済み':'データソース未接続')+'</span><br>重賞カレンダー：'+(calendar?'試作段階':'未実装')+'<br>出馬表・オッズ・結果：'+(data.features&&data.features.raceCard?'利用可能':'未接続')+'<br><span style="color:#aaa">※現在は予想データの自動取得は有効になっていません。</span>';
+ }catch(error){
+  box.innerHTML='<span class="pill" style="border-color:#8b493d;color:#ffb3a8">API接続できません</span><br>通信状態を確認してね。予想データの自動取得はまだ有効ではありません。';
+ }
+}
+checkApi();
 $('date').value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);restore();
 ['date','venue','race','distance','surface','going'].forEach(k=>$(k).addEventListener('change',save));
 $('add').onclick=()=>{if(count>=18)return alert('最大18頭まで追加できます');card(++count);save()};
