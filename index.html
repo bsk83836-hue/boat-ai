@@ -320,7 +320,7 @@ function buildRaceConditionAnalysis(score){
  const times=rows.map(x=>Number(x.exhibition)).filter(Number.isFinite),hasTimes=times.length>=4,spread=hasTimes?Math.max(...times)-Math.min(...times):null;
  const motorValues=rows.filter(x=>x.motor2!=null&&Number.isFinite(Number(x.motor2))).map(x=>Number(x.motor2));
  const motorSpread=motorValues.length>=4?Math.max(...motorValues)-Math.min(...motorValues):null;
- const wind=Number($('windSpeed').value),wave=Number($('wave').value);
+ const windRaw=$('windSpeed').value,waveRaw=$('wave').value,wind=windRaw===''?NaN:Number(windRaw),wave=waveRaw===''?NaN:Number(waveRaw);
  const gap=lane1&&outside?outside.score-lane1.score:0;
  let upset=42+Math.max(0,gap)*5+(spread==null?0:Math.min(12,spread*18))+(Number.isFinite(wind)?Math.min(12,wind*1.8):0)+(Number.isFinite(wave)?Math.min(8,wave*.8):0)+(motorSpread==null?0:Math.min(8,motorSpread*.18));
  upset=Math.max(0,Math.min(100,Math.round(upset)));
@@ -330,8 +330,8 @@ function buildRaceConditionAnalysis(score){
  const previewCount=count(x=>x.exhibition!=null||x.start!=null);
  const motorCount=count(x=>x.motor2!=null||x.motor3!=null);
  const rateCount=count(x=>x.national!=null||x.local!=null);
- const stretchCount=Array.from({length:6},(_,i)=>$('stretch'+(i+1))?.value).filter(v=>v!=null).length;
- const turnCount=Array.from({length:6},(_,i)=>$('turn'+(i+1))?.value).filter(v=>v!=null).length;
+ const stretchCount=Array.from({length:6},(_,i)=>$('stretch'+(i+1))?.value).filter(v=>v!=null&&Number(v)!==3).length;
+ const turnCount=Array.from({length:6},(_,i)=>$('turn'+(i+1))?.value).filter(v=>v!=null&&Number(v)!==3).length;
  const fmt=v=>Number.isFinite(v)?v.toFixed(1):'未取得';
  const metric=(name,value,sub)=>'<div class="ticket" style="display:block"><div class="row"><b>'+name+'</b><strong>'+value+'</strong></div><small class="muted">'+sub+'</small></div>';
  const conditions=[];
@@ -345,7 +345,7 @@ function buildRaceConditionAnalysis(score){
   :'内枠・上位評価を中心に組み立てる想定。ただし展示や風の情報が不足していれば、堅いと断定せず見送りも検討。';
  const motorText=motorCount?motorCount+'/6艇のモーター連対率を取得（今節の足そのものではなく、モーターの通算指標）':'未取得。モーター評価を予想に反映できていません。';
  const formText='今節成績・節間の足色は、このデータソースでは確認できていないため未評価。展示タイムと目視の伸び足・回り足を別々に表示します。';
- return '<div class="card" style="margin-bottom:12px"><div class="row"><h2>荒れ度・レース傾向</h2><span class="tag" style="color:'+tone+';border-color:'+tone+'">'+label+'</span></div><div class="row" style="align-items:baseline"><strong style="font-size:34px;color:'+tone+'">'+upset+'/100</strong><small class="muted">荒れ要素スコア（的中確率ではありません）</small></div><div style="height:8px;background:#302a1e;border-radius:8px;overflow:hidden"><div style="height:100%;width:'+upset+'%;background:'+tone+'"></div></div><p class="muted">'+apiEsc(comment)+'</p><h3>判断に使った水面・展示情報</h3>'+metric('水面コンディション',conditions.join(' ／ '),'風向：'+apiEsc($('wind').value)+'。場ごとのスタート方向を照合できないため、向かい風・追い風とは断定しません。')+metric('展示タイム',hasTimes?'取得 '+times.length+'/6艇':'不足 '+times.length+'/6艇',hasTimes?'展示タイム差 '+spread.toFixed(2)+'秒。小さいほど速い。':'展示タイムが揃っていないため、展示比較の信頼性は低め。')+metric('モーター評価',motorCount+'/6艇',motorText)+metric('今節の足評価','未取得',formText)+metric('目視の足評価','伸び '+stretchCount+'/6 ・回り '+turnCount+'/6','入力された伸び足・回り足の評価を別々に加点。未入力は中立扱い。')+metric('選手成績','全国・当地 '+rateCount+'/6艇','勝率情報の取得範囲。直近30走分析は実行済みの場合のみ別途反映。')+'</div>';
+ return '<div class="card" style="margin-bottom:12px"><div class="row"><h2>荒れ度・レース傾向</h2><span class="tag" style="color:'+tone+';border-color:'+tone+'">'+label+'</span></div><div class="row" style="align-items:baseline"><strong style="font-size:34px;color:'+tone+'">'+upset+'/100</strong><small class="muted">荒れ要素スコア（的中確率ではありません）</small></div><div style="height:8px;background:#302a1e;border-radius:8px;overflow:hidden"><div style="height:100%;width:'+upset+'%;background:'+tone+'"></div></div><p class="muted">'+apiEsc(comment)+'</p><h3>判断に使った水面・展示情報</h3>'+metric('水面コンディション',conditions.join(' ／ '),'風向：'+apiEsc($('wind').value)+'。場ごとのスタート方向を照合できないため、向かい風・追い風とは断定しません。')+metric('展示タイム',hasTimes?'取得 '+times.length+'/6艇':'不足 '+times.length+'/6艇',hasTimes?'展示タイム差 '+spread.toFixed(2)+'秒。小さいほど速い。':'展示タイムが揃っていないため、展示比較の信頼性は低め。')+metric('モーター評価',motorCount+'/6艇',motorText)+metric('今節の足評価','未取得',formText)+metric('目視の足評価','伸び '+stretchCount+'/6 ・回り '+turnCount+'/6','初期値の中立（3/5）から変更された艇のみカウント。展示タイムだけで伸び・回り足を断定しません。')+metric('選手成績','全国・当地 '+rateCount+'/6艇','勝率情報の取得範囲。直近30走分析は実行済みの場合のみ別途反映。')+'</div>';
 }
 function generate(){
  const venue=$('aVenue').value,race=$('aRace').value,strategy=$('strategy').value;
