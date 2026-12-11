@@ -1,0 +1,6 @@
+name = "keiba-ai-api"
+main = "worker/index.js"
+compatibility_date = "2026-12-12"
+
+[observability]
+enabled = true
