@@ -305,7 +305,7 @@ function renderRaceScenario(score,names){
  const dataCount=lastRaceRows.filter(x=>x.exhibition!=null||x.motor2!=null||x.national!=null||x.local!=null).length,recentCount=lastRaceRows.filter(x=>playerStatsCache[String(x.registration)]?.starts>0).length;
  const conditions=[$('wind').value!=='不明'?$('wind').value:null,$('windSpeed').value?'風速'+$('windSpeed').value+'m/s':null,$('wave').value?'波高'+$('wave').value+'cm':null].filter(Boolean).join('・')||'水面情報なし';
  const slit=buildSlitAlert(lastRaceRows);
-  const start='スリット判定：'+slit.type+'。'+slit.reason+' 総合評価トップは'+fmt(first)+'。'+(first.lane===1?'1号艇がインから先マイを狙う形が基本線。':'内枠が先マイを狙うところへ、'+fmt(first)+'がスタート後に圧力をかける展開。')+' 攻め候補の'+fmt(attack)+'は'+detail(attack)+'が強み。
+ const start='スリット判定：'+slit.type+'。'+slit.reason+' 総合評価トップは'+fmt(first)+'。'+(first.lane===1?'1号艇がインから先マイを狙う形が基本線。':'内枠が先マイを狙うところへ、'+fmt(first)+'がスタート後に圧力をかける展開。')+' 攻め候補の'+fmt(attack)+'は'+detail(attack)+'が強み。';
  let attackText=lane===2?'2号艇は差しが主な選択肢。1号艇が先に回って流れれば懐を突いて浮上。1号艇が小回りで残せば2着争いに回る。':lane===3?'3号艇は握って攻める位置。スタートで内に並べればまくり、届かなければまくり差しへ切り替える。攻めが流れると自分も着を落とすため、ターンの正確さが鍵。':lane===4?'4号艇はカドからの仕掛けが焦点。3号艇が攻めればその外を追走、3号艇が慎重なら自ら握る形。攻め切るにはスタートで内勢に遅れないことが条件。':'外枠は内の攻めでできたスペースを突く役割。内が競れば浮上するが、内がすんなり回ると外を回る距離ロスが重くなる。';
  if(m&&m[1]>=3)attackText+=' 直近の1着決まり手では「'+(ml[m[0]]||'その他')+'」が最多。';
  const mark='1マークは'+fmt(attack)+'の仕掛けが焦点。'+(lane===2?'差し場が開くか、1号艇が内を残すかの勝負。':lane<=4?'攻めが決まれば内側が引き波を受け、後続に差し場が生まれる。':'内側が競れば最内を回る艇に展開が向く。')+' '+fmt(second)+'が攻め艇の後ろか最内を確保できるかが2着争いの鍵。';
