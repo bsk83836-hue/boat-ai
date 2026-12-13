@@ -356,7 +356,7 @@ function buildRaceConditionAnalysis(score){
  return '<div class="card" style="margin-bottom:12px"><div class="row"><h2>荒れ度・レース傾向</h2><span class="tag" style="color:'+tone+';border-color:'+tone+'">'+label+'</span></div><div class="row" style="align-items:baseline"><strong style="font-size:34px;color:'+tone+'">'+upset+'/100</strong><small class="muted">荒れ要素スコア（的中確率ではありません）</small></div><div style="height:8px;background:#302a1e;border-radius:8px;overflow:hidden"><div style="height:100%;width:'+upset+'%;background:'+tone+'"></div></div><p class="muted">'+apiEsc(comment)+'</p><h3>判断に使った水面・展示情報</h3>'+metric('水面コンディション',conditions.join(' ／ '),'風向：'+apiEsc($('wind').value)+'。場ごとのスタート方向を照合できないため、向かい風・追い風とは断定しません。')+metric('展示タイム',hasTimes?'取得 '+times.length+'/6艇':'不足 '+times.length+'/6艇',hasTimes?'展示タイム差 '+spread.toFixed(2)+'秒。小さいほど速い。':'展示タイムが揃っていないため、展示比較の信頼性は低め。')+metric('モーター評価',motorCount+'/6艇',motorText)+metric('足評価（参考）',footScores.length+'/6艇',footText+' 公式の節間足色ではなく、展示タイムとモーター通算2連率による比較です。')+metric('目視の足評価','伸び '+stretchCount+'/6 ・回り '+turnCount+'/6','初期値の中立（3/5）から変更された艇のみカウント。展示タイムだけで伸び・回り足を断定しません。')+metric('選手成績','全国・当地 '+rateCount+'/6艇','勝率情報の取得範囲。直近30走分析は実行済みの場合のみ別途反映。')+'</div>';
 }
 function buildSlitAlert(rows){
- const values=(rows||[]).map(x=>({lane:x.lane,st:Number(x.start)})).filter(x=>Number.isFinite(x.st)&&x.st>=-0.5&&x.st<=0.5);
+ const values=(rows||[]).filter(x=>x.start!=null&&x.start!==''&&Number.isFinite(Number(x.start))).map(x=>({lane:x.lane,st:Number(x.start)})).filter(x=>x.st>=-0.5&&x.st<=0.5);
  if(values.length<4)return {type:'判定不能',reason:'展示STの取得が'+values.length+'/6艇。4艇以上そろわないため、スリット評価は保留。',values,count:values.length};
  const sorted=values.map(x=>x.st).sort((a,b)=>a-b),median=sorted[Math.floor(sorted.length/2)],range=sorted[sorted.length-1]-sorted[0];
  const one=values.find(x=>x.lane===1),center=values.filter(x=>x.lane===3||x.lane===4),outer=values.filter(x=>x.lane>=5);
@@ -388,7 +388,7 @@ function chooseAIStrategy(score){
  if(slit.type==='1号艇スタート遅れ警戒')return {name:'イン崩れ狙い',reason:slit.reason};
  if(slit.type==='センター踏み込み優勢')return {name:'センター攻め狙い',reason:slit.reason};
  if(slit.type==='外枠スタート優勢')return {name:'波乱狙い',reason:slit.reason};
- if(outsiderGap>=0.55)return {name:'イン崩れ狙い',reason:best.lane+'号艇の評価が1号艇を上回っています。インの逃げ切りを過信せず、外の攻めが届く展開を重視。'};
+ if(outsiderGap>=0.55)return {name:'イン崩れ狙い',reason:best.lane+'号艇の評価がイン艇（'+insideLane+'号艇）を上回っています。逃げ切りを過信せず、外の攻めが届く展開を重視。'};
  if(center&&center.score>=inner-0.25&&center.score>=ranked[0].score-0.45)return {name:'センター攻め狙い',reason:center.lane+'号艇の評価が高く、3・4コースの仕掛けが展開の中心。スタートと1マークの攻めを重視。'};
  if(best&&best.lane===2&&best.score>=inner-0.35)return {name:'差し・展開狙い',reason:'2号艇の評価が高く、1号艇のターン後の差し場が焦点。差し残りと内枠の残り目を重視。'};
  if(outer&&outer.score>=ranked[0].score-0.35&&(water>=7||timeGap>=0.18||spread>=1.25))return {name:'波乱狙い',reason:outer.lane+'号艇を含む外枠勢に浮上余地。水面負荷・展示差・艇評価のばらつきから波乱シナリオも押さえる。'};
@@ -463,7 +463,7 @@ function generate(){
  const confidence=Math.max(25,Math.min(88,Math.round(42+dataCoverage*1.5+recentCoverage*1.5+Math.min(10,leadGap*3)+Math.min(8,topGap*1.5)+(dataReady?8:0))));
  const verdict=confidence>=72?{name:'勝負候補',desc:'データが比較的そろい、上位評価もまとまっています。買う場合も点数を絞って検討。'}:confidence>=58?{name:'慎重',desc:'軸候補は見えますが、不確定要素があります。少額か見送りを優先。'}:{name:'見送り推奨',desc:'データ不足または評価が拮抗しています。無理に買わず、このレースは見送る判断を推奨。'};
  const confidenceFor=t=>{const i=lastTickets.findIndex(x=>x.join('-')===t.join('-'));return Math.max(15,confidence-Math.max(0,i)*4)};
- const featureSnapshot={windDirection:$('wind').value,windSpeed:Number($('windSpeed').value)||0,wave:Number($('wave').value)||0,airTemp:Number($('airTemp').value)||null,waterTemp:Number($('waterTemp').value)||null,courseChanges:lastRaceRows.filter(x=>Number(x.course)&&Number(x.course)!==x.lane).length,courseMap:lastRaceRows.map(x=>({lane:x.lane,course:Number(x.course)||x.lane})),startTimes:lastRaceRows.map(x=>({lane:x.lane,start:Number.isFinite(Number(x.start))?Number(x.start):null})),exhibition:lastRaceRows.map(x=>({lane:x.lane,time:Number.isFinite(Number(x.exhibition))?Number(x.exhibition):null})),motor:lastRaceRows.map(x=>({lane:x.lane,two:Number.isFinite(Number(x.motor2))?Number(x.motor2):null})),capturedAt:new Date().toISOString()};
+ const featureSnapshot={windDirection:$('wind').value,windSpeed:Number($('windSpeed').value)||0,wave:Number($('wave').value)||0,airTemp:Number($('airTemp').value)||null,waterTemp:Number($('waterTemp').value)||null,courseChanges:lastRaceRows.filter(x=>Number(x.course)&&Number(x.course)!==x.lane).length,courseMap:lastRaceRows.map(x=>({lane:x.lane,course:Number(x.course)||x.lane})),startTimes:lastRaceRows.map(x=>({lane:x.lane,start:x.start!=null&&x.start!==''&&Number.isFinite(Number(x.start))?Number(x.start):null})),exhibition:lastRaceRows.map(x=>({lane:x.lane,time:Number.isFinite(Number(x.exhibition))?Number(x.exhibition):null})),motor:lastRaceRows.map(x=>({lane:x.lane,two:Number.isFinite(Number(x.motor2))?Number(x.motor2):null})),capturedAt:new Date().toISOString()};
  const fingerprint=JSON.stringify({venue,race,strategy,ratings,names,featureSnapshot,stretch:Array.from({length:6},(_,i)=>$('stretch'+(i+1)).value),turn:Array.from({length:6},(_,i)=>$('turn'+(i+1)).value),rows:lastRaceRows,players:playerStatsCache,venueTrend:venueTrendCache});
  const prior=logs.find(x=>x.fingerprint===fingerprint);
  lastTickets=prior?prior.tickets:combos.slice(0,10);
