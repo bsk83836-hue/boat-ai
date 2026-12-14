@@ -509,7 +509,7 @@ async function scanNextBestRace(){
   if(!pick){out.innerHTML='<div class="notice">条件を満たす候補がありません。今日は無理に勝負せず、見送りでOK。</div>';return;}
   out.innerHTML='<div style="margin-top:12px"><div class="gold" style="font-size:11px;letter-spacing:1px">TODAY’S TOP CANDIDATE</div><div style="font-size:24px;font-weight:800;color:var(--gold2);margin:7px 0">'+apiEsc(pick.venue)+' '+pick.race+'R</div><div class="row"><span class="tag">評価 '+pick.balance+'/100</span><span class="tag">データ充実度 '+pick.quality+'%</span></div><p class="muted">展示 '+pick.exhibition+'/6艇取得。出走表の充実度と簡易艇評価から選んだ候補です。的中確率ではなく、オッズ・直前気配を含む最終判断前のスクリーニングです。</p><button class="btn secondary" onclick="openNextBestRace(\''+apiEsc(pick.venue)+'\','+pick.race+')">このレースを詳しく分析する　→</button></div>';
  }catch(e){out.innerHTML='<div class="notice">取得できませんでした：'+apiEsc(e.message||'通信エラー')+'</div>'}
- finally{btn.disabled=false;btn.textContent='もう一度チェックする　↻'}
+ finally{btn.disabled=false;btn.textContent='もう一度チェックする　↻';if(!window.nextBestAutoRefresh){window.nextBestAutoRefresh=setInterval(()=>{if(document.visibilityState==='visible'&&!$('nextBestBtn').disabled)scanNextBestRace()},120000)}}
 }
 function openNextBestRace(venue,race){
  $('venueSelect').value=venue;$('raceSelect').value=race+'R';$('aVenue').value=venue;$('aRace').value=race+'R';go('analyze');loadRaceData();
