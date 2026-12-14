@@ -566,9 +566,13 @@ async function loadRaceOdds(){
   const data=await res.json(),sid=Number(apiStadiumNumbers[$('aVenue').value]),rn=Number.parseInt($('aRace').value,10);
   const race=Array.isArray(data?.odds)?data.odds.find(x=>Number(x.stadium_number)===sid&&Number(x.number)===rn):null,odds=race?.trifecta_odds;
   if(!odds)throw new Error('選択レースのオッズがまだ配信されていません。');
-  const rows=lastTickets.map(t=>({ticket:t.join('-'),odds:Number(odds?.[String(t[0])]?.[String(t[1])]?.[String(t[2])])})).filter(x=>Number.isFinite(x.odds)&&x.odds>0).sort((a,b)=>a.odds-b.odds);
+  const rows=lastTickets.map((t,i)=>({ticket:t.join('-'),aiRank:i+1,odds:Number(odds?.[String(t[0])]?.[String(t[1])]?.[String(t[2])])})).filter(x=>Number.isFinite(x.odds)&&x.odds>0);
+  const marketSorted=rows.slice().sort((a,b)=>a.odds-b.odds);
+  const marketRanks=new Map(marketSorted.map((x,i)=>[x.ticket,i+1]));
+  rows.forEach(x=>{x.marketRank=marketRanks.get(x.ticket);x.gap=x.marketRank-x.aiRank;x.label=x.gap>=3?'AI評価先行・妙味候補':x.gap<=-3?'市場人気先行':'AIと市場が近い';});
+  rows.sort((a,b)=>b.gap-a.gap||a.odds-b.odds);
   const now=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
-  out.innerHTML=rows.length?'<div class="notice">取得 '+now+' · 配信元は約30分間隔で更新。損益分岐点の表示であり、的中確率・期待値を保証するものではありません。</div>'+rows.map(x=>'<div class="ticket"><b>'+x.ticket+'</b><div style="text-align:right"><strong>'+x.odds.toFixed(1)+'倍</strong><br><small>損益分岐 '+(100/x.odds).toFixed(1)+'%</small></div></div>').join(''):'候補のオッズが取得できませんでした。';
+  out.innerHTML=rows.length?'<div class="notice">取得 '+now+' · 配信元は約30分間隔で更新。市場順位は取得できたAI候補内での比較です。妙味候補は期待値・的中確率を示すものではありません。</div><div class="muted" style="margin:8px 0">AI順位と市場順位の差が大きいほど、AI評価に対してオッズが高い候補です。</div>'+rows.map(x=>'<div class="ticket"><div><b>'+x.ticket+'</b><br><small>AI '+x.aiRank+'位 ／ 市場 '+x.marketRank+'位 · '+apiEsc(x.label)+'</small></div><div style="text-align:right"><strong>'+x.odds.toFixed(1)+'倍</strong><br><small>損益分岐 '+(100/x.odds).toFixed(1)+'%</small></div></div>').join(''):'候補のオッズが取得できませんでした。';
  }catch(e){out.textContent='取得できませんでした：'+(e.message||'通信エラー')+'。公式サイトの最新オッズを確認してください。'}
 }
 async function autoCheckResults(){
