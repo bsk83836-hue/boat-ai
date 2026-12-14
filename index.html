@@ -475,6 +475,15 @@ function generate(){
   $('scenarioPrediction').innerHTML=buildAIStrategyCard(strategy,window.aiStrategyReason,window.aiStrategyAuto)+buildSlitAlertCard(slitAlert)+buildRaceConditionAnalysis(score)+renderRaceScenario(score,names,confidence);
  $('prediction').innerHTML+='<div class="card" id="oddsPanel"><div class="row"><h3>オッズ・市場評価</h3><button class="btn secondary" style="width:auto;padding:8px 12px" onclick="loadRaceOdds()">再取得</button></div><div class="muted">公開オッズデータを自動取得します。配信元の更新は約30分間隔のため、公式サイトの最新オッズとは時間差が出る場合があります。</div><div id="oddsData" class="api-status">自動取得を開始します…</div></div>';loadRaceOdds();
 }
+function isUpcomingRace(race,now=Date.now()){
+ const closedAt=String(race?.closed_at||'').trim();
+ if(!closedAt)return false;
+ const deadline=Date.parse(closedAt.replace(' ','T')+'+09:00');
+ if(!Number.isFinite(deadline)||deadline<=now)return false;
+ const resultRows=Object.values(race?.result?.racers||{});
+ const hasFinish=resultRows.some(x=>Number.isFinite(Number(x?.place_number))&&Number(x.place_number)>=1&&Number(x.place_number)<=6);
+ return !hasFinish;
+}
 async function scanNextBestRace(){
  const btn=$('nextBestBtn'),out=$('nextBestRace');btn.disabled=true;btn.textContent='全国のレースを比較中…';out.innerHTML='公開データを取得しています。';
  try{
@@ -482,6 +491,7 @@ async function scanNextBestRace(){
   const stadiums=data?.programs?.stadiums||{},candidates=[];
   const n=v=>v==null||v===''?NaN:Number(v);
   for(const [sid,stadium] of Object.entries(stadiums))for(const [rn,race] of Object.entries(stadium?.races||{})){
+   if(!isUpcomingRace(race))continue;
    const entrants=race.racers||{},preview=race.preview||{},pr=preview.racers||{},rows=[];
    for(let lane=1;lane<=6;lane++){const r=entrants[String(lane)]||{},p=pr[String(lane)]||{};if(!r.name)continue;rows.push({lane,national:n(r.national_win_rate),local:n(r.local_win_rate),motor:n(r.motor_top_2_percent),exhibition:n(p.exhibition_time)});}
    if(rows.length!==6)continue;
@@ -510,6 +520,7 @@ async function scanTodayRaces(){
   const res=await fetch('https://boatraceopenapi.github.io/api/v1/today.json',{cache:'no-store'});if(!res.ok)throw new Error('データ取得エラー HTTP '+res.status);const data=await res.json();
   const num=v=>v==null||v===''?NaN:Number(v);const races=[];const stadiums=data?.programs?.stadiums||{};
   for(const [sid,stadium] of Object.entries(stadiums))for(const [rn,race] of Object.entries(stadium?.races||{})){
+   if(!isUpcomingRace(race))continue;
    const entrants=race.racers||{},preview=race.preview||{},pr=preview.racers||{},rows=[];
    for(let lane=1;lane<=6;lane++){const r=entrants[String(lane)]||{},p=pr[String(lane)]||{};if(!r.name)continue;rows.push({lane,national:num(r.national_win_rate),local:num(r.local_win_rate),motor:num(r.motor_top_2_percent),exhibition:num(p.exhibition_time),parts:Array.isArray(p.parts)?p.parts:[]});}
    if(rows.length!==6)continue;
