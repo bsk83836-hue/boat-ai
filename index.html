@@ -69,6 +69,7 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
   <div class="card" style="border:1px solid #9b7a3c;background:linear-gradient(135deg,#241d10,#111);margin:14px 0"><div class="row"><h2 style="margin:0;color:var(--gold2)">次の勝負はこれだ！</h2><span class="tag">AI PICK</span></div><p class="muted">今日の開催レースを比較し、データがそろい条件が良い候補を1つ表示します。</p><button class="btn" id="nextBestBtn" onclick="scanNextBestRace()">次の勝負候補を探す　→</button><div id="nextBestRace" class="api-status">ボタンを押すと全国のレースをチェックします。</div></div>
   <div class="stats"><div class="stat"><b>24場</b><span>分析対象</span></div><div class="stat"><b>10点</b><span>買い目上限</span></div><div class="stat"><b>万舟</b><span>予想モード</span></div></div>
   <div class="section"><div class="row"><h2>レース分析を始める</h2><span class="tag">MANUAL INPUT</span></div><div class="fieldgrid"><div><label>競艇場</label><select id="venueSelect"></select></div><div><label>レース</label><select id="raceSelect"></select></div></div><button class="btn" style="margin-top:13px" onclick="go('analyze')">レース情報を入力する　→</button></div>
+  <div class="section"><h2>AI × オッズ 妙味レーダー</h2><p class="muted">全国の開催レースをAIの艇評価と3連単オッズで比較し、評価順位と市場人気のズレが大きい候補を探します。</p><button class="btn" id="valueRadarBtn" onclick="scanValueRaces()">AI×オッズで妙味候補を探す</button><div id="valueRadar" class="section"></div></div>
   <div class="section"><h2>今日のレースを一括チェック</h2><p class="muted">全国24場の公開データを読み込み、荒れ要素が強いレースと堅めのレースを分類します。</p><button class="btn" id="todayRadarBtn" onclick="scanTodayRaces()">今日の全レースをチェック</button><div id="todayRadar" class="section"></div></div>
   <div class="section"><h2>クイックメニュー</h2><div class="grid"><button class="btn secondary" onclick="go('venues')">▦　24場一覧</button><button class="btn secondary" onclick="go('history')">◷　予想履歴</button><button class="btn secondary" onclick="go('ledger')">￥　収支管理</button><button class="btn secondary" onclick="go('analyze')">◇　AI分析</button></div></div>
   <div class="notice">現在は操作確認用の初期版です。実際の出走表・展示・オッズは未接続です。サンプル予想を実レースの予測として使用しないでください。</div>
@@ -503,6 +504,69 @@ function isUpcomingRace(race,now=Date.now()){
  const hasFinish=resultRows.some(x=>Number.isFinite(Number(x?.place_number))&&Number(x.place_number)>=1&&Number(x.place_number)<=6);
  return !hasFinish;
 }
+async function scanValueRaces(){
+ const btn=$('valueRadarBtn'),out=$('valueRadar');
+ btn.disabled=true;btn.textContent='AI評価とオッズを比較中…';
+ out.innerHTML='<div class="api-status">全国の出走表とオッズを取得しています。</div>';
+ try{
+  const [programRes,oddsRes]=await Promise.all([
+   fetch('https://boatraceopenapi.github.io/api/v1/today.json',{cache:'no-store'}),
+   fetch('https://lamrongol.github.io/BoatraceOdds/v3/today.json?refresh='+Date.now(),{cache:'no-store'})
+  ]);
+  if(!programRes.ok)throw new Error('出走表API HTTP '+programRes.status);
+  if(!oddsRes.ok)throw new Error('オッズAPI HTTP '+oddsRes.status);
+  const [programData,oddsData]=await Promise.all([programRes.json(),oddsRes.json()]);
+  const oddsRecords=Array.isArray(oddsData)?oddsData:(Array.isArray(oddsData?.odds)?oddsData.odds:[]);
+  const n=v=>v==null||v===''?NaN:Number(v),candidates=[];
+  const stadiums=programData?.programs?.stadiums||{};
+  for(const [sid,stadium] of Object.entries(stadiums)){
+   for(const [rn,race] of Object.entries(stadium?.races||{})){
+    if(!isUpcomingRace(race))continue;
+    const entrants=race.racers||{},preview=race.preview||{},pr=preview.racers||{},boats=[];
+    for(let lane=1;lane<=6;lane++){
+     const r=entrants[String(lane)]||{},p=pr[String(lane)]||{};
+     if(!r.name)continue;
+     boats.push({lane,national:n(r.national_win_rate),local:n(r.local_win_rate),motor:n(r.motor_top_2_percent),exhibition:n(p.exhibition_time)});
+    }
+    if(boats.length!==6)continue;
+    const exp=boats.filter(x=>Number.isFinite(x.exhibition)).length,mot=boats.filter(x=>Number.isFinite(x.motor)).length;
+    const quality=Math.round((boats.filter(x=>Number.isFinite(x.national)||Number.isFinite(x.local)).length/6)*35+(mot/6)*25+(exp/6)*40);
+    if(quality<60)continue;
+    const times=boats.filter(x=>Number.isFinite(x.exhibition)).map(x=>x.exhibition),best=times.length?Math.min(...times):null;
+    const scored=boats.map(x=>({...x,score:50+(Number.isFinite(x.national)?(x.national-5.5)*4:0)+(Number.isFinite(x.local)?(x.local-5.5)*1.5:0)+(Number.isFinite(x.motor)?(x.motor-30)*.22:0)+(best!==null&&Number.isFinite(x.exhibition)?(best-x.exhibition)*35:0)+(x.lane===1?5:0)}));
+    const combos=[];
+    for(const a of scored)for(const b of scored)for(const c of scored){
+     if(a.lane===b.lane||a.lane===c.lane||b.lane===c.lane)continue;
+     combos.push({ticket:[a.lane,b.lane,c.lane].join('-'),aiScore:a.score*3+b.score*2+c.score});
+    }
+    combos.sort((a,b)=>b.aiScore-a.aiScore);
+    const record=oddsRecords.find(x=>Number(x.stadium_number)===Number(sid)&&Number(x.number)===Number(rn));
+    const odds=record?.trifecta_odds;
+    if(!odds)continue;
+    const priced=combos.map((x,i)=>({...x,aiRank:i+1,odds:n(odds?.[String(x.ticket[0])]?.[String(x.ticket[1])]?.[String(x.ticket[2])])})).filter(x=>Number.isFinite(x.odds)&&x.odds>0);
+    if(priced.length<40)continue;
+    const market=[...priced].sort((a,b)=>a.odds-b.odds);
+    const marketRank=new Map(market.map((x,i)=>[x.ticket,i+1]));
+    const top=priced.slice(0,10).map(x=>({...x,marketRank:marketRank.get(x.ticket),gap:marketRank.get(x.ticket)-x.aiRank}));
+    const bestGap=top.reduce((a,b)=>b.gap>a.gap?b:a,top[0]);
+    const positive=top.filter(x=>x.gap>=10);
+    const avgGap=Math.round(top.reduce((sum,x)=>sum+x.gap,0)/top.length);
+    candidates.push({venue:venues[Number(sid)-1]||sid,race:Number(rn),quality,priced:priced.length,avgGap,bestGap,positive:positive.length});
+   }
+  }
+  candidates.sort((a,b)=>b.avgGap-a.avgGap||b.bestGap.gap-a.bestGap.gap||b.quality-a.quality);
+  const picks=candidates.filter(x=>x.avgGap>=8||x.bestGap.gap>=18).slice(0,5);
+  if(!picks.length){
+   out.innerHTML='<div class="notice">現時点でAI評価と市場人気に大きなズレがあるレースは見つかりませんでした。オッズ未配信のレースは判定対象外です。無理に買い場を作らず、見送りでOK。</div><div class="api-status">比較できたレース '+candidates.length+'件</div>';
+   return;
+  }
+  out.innerHTML='<div class="notice">AI艇評価から組み立てた3連単全120通りの順位と、市場オッズ順位を比較した試験的なスクリーニングです。AI順位は的中確率ではなく、妙味や利益を保証しません。オッズ配信は約30分間隔です。</div>'+
+   picks.map(x=>'<div class="ticket" style="display:block"><div class="row"><b>'+apiEsc(x.venue)+' '+x.race+'R</b><span class="tag">データ '+x.quality+'/100</span></div><div class="row" style="margin-top:8px"><div><small>AI上位候補の平均順位差</small><br><strong style="color:var(--gold2);font-size:22px">+'+x.avgGap+'</strong></div><div style="text-align:right"><small>最大のズレ</small><br><strong>'+x.bestGap.ticket+' · '+x.bestGap.odds.toFixed(1)+'倍</strong><br><small>AI '+x.bestGap.aiRank+'位／市場 '+x.bestGap.marketRank+'位</small></div></div><small class="muted">上位10候補中、順位差10以上 '+x.positive+'件 · オッズ取得 '+x.priced+'/120通り</small><button class="btn secondary" style="margin-top:9px" onclick="openNextBestRace(\''+apiEsc(x.venue)+'\','+x.race+')">このレースを詳しく分析　→</button></div>').join('')+
+   '<div class="api-status">比較できたレース '+candidates.length+'件／妙味候補 '+picks.length+'件。候補が少ない場合は時間を置いて再取得してください。</div>';
+ }catch(e){out.innerHTML='<div class="notice">取得できませんでした：'+apiEsc(e.message||'通信エラー')+'</div>'}
+ finally{btn.disabled=false;btn.textContent='もう一度 妙味候補を探す　↻'}
+}
+
 async function scanNextBestRace(){
  const btn=$('nextBestBtn'),out=$('nextBestRace');btn.disabled=true;btn.textContent='全国のレースを比較中…';out.innerHTML='公開データを取得しています。';
  try{
