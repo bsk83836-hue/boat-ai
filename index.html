@@ -649,7 +649,7 @@ async function scanValueRaces(){
 async function scanNextBestRace(){
   const btn=$('nextBestBtn'),out=$('nextBestRace');btn.disabled=true;btn.textContent='全国のレースを比較中…';out.innerHTML='公開データを取得しています。';
   try{
-   const res=await fetch('https://boatraceopenapi.github.io/api/v1/today.json',{cache:'no-store'});if(!res.ok)throw new Error('データ取得エラー HTTP '+res.status);const data=await res.json();
+   const data=await fetchProgramFeed();
    const stadiums=data?.programs?.stadiums||{},candidates=[],n=v=>v==null||v===''?NaN:Number(v);
    for(const [sid,stadium] of Object.entries(stadiums))for(const [rn,race] of Object.entries(stadium?.races||{})){
     if(!isUpcomingRace(race))continue;
@@ -680,7 +680,7 @@ function openNextBestRace(venue,race){
 async function scanTodayRaces(){
  const btn=$('todayRadarBtn'),out=$('todayRadar');btn.disabled=true;btn.textContent='全国のレースを確認中…';out.innerHTML='<div class="api-status">公開データを取得しています。展示情報がまだ出ていないレースは判定対象外になります。</div>';
  try{
-  const res=await fetch('https://boatraceopenapi.github.io/api/v1/today.json',{cache:'no-store'});if(!res.ok)throw new Error('データ取得エラー HTTP '+res.status);const data=await res.json();
+  const data=await fetchProgramFeed();
   const num=v=>v==null||v===''?NaN:Number(v);const races=[];const stadiums=data?.programs?.stadiums||{};
   for(const [sid,stadium] of Object.entries(stadiums))for(const [rn,race] of Object.entries(stadium?.races||{})){
    if(!isUpcomingRace(race))continue;
