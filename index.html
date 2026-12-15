@@ -818,7 +818,7 @@ function createPostRaceReview(log){
  return {version:3,winner,predictedWinner,winnerRank:winnerRank||null,predictedWinnerFinish:predictedWinnerFinish||null,top3Overlap:overlap,bestTicketOverlap,exactTicket,winnerCourse,predictedWinnerCourse,attackBoat:attack,attackFinish:attackFinish||null,decision,tags,findings,hypotheses,reviewedAt:new Date().toISOString(),evidenceLevel:snap.reviewSchema>=2?'予想時スナップショットあり':'旧形式の予想記録'};
 }
 function renderPostRaceReview(log){
- const r=log.postRaceReview||createPostRaceReview(log);
+ const r=log.postRaceReview?.version>=3?log.postRaceReview:createPostRaceReview(log);
  if(!r)return '<div class="notice">この履歴は詳細な予想時スナップショットがないため、分析できる項目が限られます。新しい予想から詳細レビュー対象になります。</div>';
  const snap=log.predictionSnapshot||{},details=snap.rankedDetails||[];
  const rankHtml=details.length?'<h3>予想時の艇別評価根拠</h3><div class="review-ranks">'+details.slice(0,6).map(x=>'<div class="ticket"><span>'+Number(x.lane)+'号艇 '+apiEsc(x.grade||'')+' · '+apiEsc(x.parts||'評価根拠未保存')+'</span><b>'+Number(x.points||0)+'/100</b></div>').join('')+'</div>':'';
@@ -826,10 +826,10 @@ function renderPostRaceReview(log){
 }
 function renderReviewDashboard(){
  const reviewed=logs.filter(x=>Array.isArray(x.actual)&&x.predictionSnapshot?.rankedBoats?.length);
- const captured=reviewed.filter(x=>(x.postRaceReview||createPostRaceReview(x))?.winnerRank>0).length;
+ const captured=reviewed.filter(x=>(x.postRaceReview?.version>=3?x.postRaceReview:createPostRaceReview(x))?.winnerRank>0).length;
  const top3=reviewed.filter(x=>(x.postRaceReview||createPostRaceReview(x))?.top3Overlap>=2).length;
  const tags={inner_bias:0,winner_outside_rank:0,winner_low_rank:0,top_pick_not_win:0,attack_missed:0,top3_low_overlap:0,ticket_ordering:0,ticket_coverage:0};
- reviewed.forEach(x=>(x.postRaceReview||createPostRaceReview(x))?.tags?.forEach(t=>{if(tags[t]!=null)tags[t]++}));
+ reviewed.forEach(x=>(x.postRaceReview?.version>=3?x.postRaceReview:createPostRaceReview(x))?.tags?.forEach(t=>{if(tags[t]!=null)tags[t]++}));
  const rows=[['イン過大評価の可能性','inner_bias'],['勝者を評価上位に置けなかった','winner_outside_rank'],['勝者の評価順位が4位以下','winner_low_rank'],['AI評価1位が1着を逃した','top_pick_not_win'],['攻め候補が不発','attack_missed'],['上位3艇の重複が1艇以下','top3_low_overlap'],['買い目の着順順序が不一致','ticket_ordering'],['買い目の候補捕捉不足','ticket_coverage']];
  const patternHtml=rows.map(([label,key])=>'<div class="ticket"><span>'+label+'</span><b>'+tags[key]+'件</b></div>').join('');
  const enough=reviewed.length>=12;
