@@ -757,62 +757,65 @@ function renderHistory(){
 
 function createPostRaceReview(log){
  const snap=log.predictionSnapshot||{},ranked=(snap.rankedBoats||[]).map(Number),top3=(snap.top3Boats||ranked.slice(0,3)).map(Number),actual=(log.actual||[]).map(Number),actualCourse=(log.actualCourse||[]).map(Number);
- if(!actual.length||!ranked.length)return null;
+ if(actual.length<3||ranked.length<3)return null;
  const winner=actual[0],predictedWinner=ranked[0],winnerRank=ranked.indexOf(winner)+1,overlap=top3.filter(x=>actual.slice(0,3).includes(x)).length;
  const predictedWinnerFinish=actual.indexOf(predictedWinner)+1;
  const attack=Number(snap.attackScenario?.lane)||null,attackFinish=attack?actual.indexOf(attack)+1:0;
  const tickets=(snap.tickets||log.tickets||[]).map(t=>t.map(Number));
- const bestTicketOverlap=Math.max(0,...tickets.map(t=>t.filter(x=>actual.includes(x)).length));
- const exactTicket=tickets.some(t=>t.join('-')===actual.join('-'));
+ const bestTicketOverlap=Math.max(0,...tickets.map(t=>t.filter(x=>actual.slice(0,3).includes(x)).length));
+ const exactTicket=tickets.some(t=>t.join('-')===actual.slice(0,3).join('-'));
  const courseMap=snap.featureSnapshot?.courseMap||log.entryCourseMap||[];
- const winnerCourse=actualCourse[0]||Number(courseMap.find(x=>Number(x.lane)===winner)?.course)||null;
- const predictedWinnerCourse=Number(courseMap.find(x=>Number(x.lane)===predictedWinner)?.course)||predictedWinner;
+ const courseOf=lane=>Number(courseMap.find(x=>Number(x.lane)===Number(lane))?.course)||Number(lane);
+ const winnerCourse=actualCourse[0]||courseOf(winner),predictedWinnerCourse=courseOf(predictedWinner);
  const decision=log.actualResultSnapshot?.decisionMethod||null;
  const tags=[],findings=[],hypotheses=[];
  const add=(tag,detail)=>{tags.push(tag);hypotheses.push(detail);};
- findings.push('AIの艇評価1位は'+predictedWinner+'号艇。実際の1着は'+winner+'号艇（事前評価'+(winnerRank?winnerRank+'位':'6艇の順位外')+'）。');
- findings.push('AI上位3艇と実際の3着以内の重複は'+overlap/1+'艇。買い目10点内で実着順を完全一致したものは'+(exactTicket?'あり':'なし')+'。');
- findings.push('買い目の中で実際の3艇を最も多く含んだ点数は'+bestTicketOverlap+'/3艇。');
- if(predictedWinnerFinish)findings.push('AI評価1位の'+predictedWinner+'号艇は実際には'+predictedWinnerFinish+'着。');
- if(winnerCourse)findings.push('実際の勝者は'+winnerCourse+'コースからの'+winner+'号艇。事前想定コースは'+predictedWinnerCourse+'コース。');
- if(attack)findings.push('攻め筋予測は「'+(snap.attackScenario.type||'攻め候補')+'」で、候補の'+attack+'号艇は'+(attackFinish?attackFinish+'着':'4着以下')+'。');
- else findings.push('事前の攻め候補は特定されていないため、攻め筋の的中判定は対象外。');
+ const rankText=lane=>{const n=ranked.indexOf(Number(lane))+1;return n?n+'位':'評価順位外';};
+ const actualRankText=actual.slice(0,3).map((lane,i)=>(i+1)+'着 '+lane+'号艇（AI評価'+rankText(lane)+'）').join('／');
+ findings.push('実着順：'+actualRankText+'。AIの評価上位は '+ranked.slice(0,3).map((x,i)=>(i+1)+'位 '+x+'号艇').join('／')+'。');
+ findings.push('AI上位3艇と実際の3着以内の重複は'+overlap+'/3艇。10点候補で実際の3艇を同時に含んだ最大数は'+bestTicketOverlap+'/3艇、着順まで完全一致した買い目は'+(exactTicket?'あり':'なし')+'。');
+ if(predictedWinnerFinish>0)findings.push('AI評価1位の'+predictedWinner+'号艇は実際には'+predictedWinnerFinish+'着。');
+ findings.push('実際の勝者は'+winnerCourse+'コースからの'+winner+'号艇。AI評価1位の事前想定コースは'+predictedWinnerCourse+'コース。');
+ if(attack)findings.push('事前の攻め筋予測は「'+(snap.attackScenario.type||'攻め候補')+'」、候補は'+attack+'号艇（実際 '+(attackFinish?attackFinish+'着':'3着以内外')+'）。');
+ else findings.push('事前の攻め候補は保存されていないため、攻め筋予測の成否は判定できない。');
  if(decision)findings.push('公開結果データの決まり手：'+decision+'。');
  const fs=snap.featureSnapshot;
  if(fs){
-  findings.push('予想時の展示タイム取得は'+(fs.exhibition||[]).filter(x=>x.time!=null).length+'/6艇、進入変更は'+(fs.courseMap||[]).filter(x=>Number(x.course)!==Number(x.lane)).length+'艇。');
-  findings.push('予想時の気象入力：風'+(fs.windDirection||'未入力')+' '+(fs.windSpeed??'未取得')+'m/s、波高 '+(fs.wave??'未取得')+'cm。');
+  const exp=Array.isArray(fs.exhibition)?fs.exhibition.filter(x=>x.time!=null).length:0;
+  const changes=Array.isArray(fs.courseMap)?fs.courseMap.filter(x=>Number(x.course)!==Number(x.lane)).length:0;
+  findings.push('予想時データ：展示タイム '+exp+'/6艇取得、進入変更 '+changes+'艇。風 '+(fs.windDirection||'未入力')+' '+(fs.windSpeed??'未取得')+'m/s、波高 '+(fs.wave??'未取得')+'cm。');
  }
- if(winnerRank===0){
-  add('winner_outside_rank','実際の勝者 '+winner+'号艇をAIの艇別評価上位に置けなかった。まずこの艇の選手・モーター・コース実績・展示評価のうち、予想時に取得できていた項目を個別に再点検する。');
- }else if(winnerRank>=4){
-  add('winner_low_rank','実際の勝者 '+winner+'号艇はAI評価'+winnerRank+'位。上位候補との差が生まれた評価項目を見直す必要がある。');
+ if(!exactTicket){
+  if(winnerRank===1){
+   add('top_pick_not_win','【軸選定】1着軸の選定は正解（実際の勝者 '+winner+'号艇をAI評価1位）。それでも不的中なら、2・3着の相手選定または着順の組み立てが失敗点。実際の2・3着艇 '+actual[1]+'・'+actual[2]+'号艇が、買い目のどこで抜けたかを優先して検証する。');
+  }else{
+   add(winnerRank===0?'winner_outside_rank':'winner_low_rank','【軸選定ミス】実際の勝者 '+winner+'号艇をAIは'+rankText(winner)+'と評価し、1着軸にできなかった。勝者の'+winnerCourse+'コース実績、選手の当地・近況、モーター、展示評価を、AI評価1位 '+predictedWinner+'号艇と比較して見直す。');
+  }
+  if(predictedWinnerFinish>=2){
+   add('top_pick_not_win','【1着固定の妥当性】AI評価1位の'+predictedWinner+'号艇は'+predictedWinnerFinish+'着止まり。1着固定を支える根拠が十分だったか、2・3着候補との評価差を検証する。');
+  }
+  if(winnerCourse>=3&&predictedWinnerCourse===1){
+   add('inner_bias','【展開読みミスの可能性】AIは1コース想定艇を最上位にした一方、実際は'+winnerCourse+'コースの'+winner+'号艇が勝利。センターの攻めが届く条件と、インが残る条件の比較が不足していなかったかを検証する。');
+  }
+  if(overlap<3){
+   const missed=actual.slice(0,3).filter(x=>!top3.includes(x));
+   add('top3_low_overlap','【相手選定ミス】AI上位3艇に入れられなかった実着艇は '+(missed.length?missed.map(x=>x+'号艇（実'+(actual.indexOf(x)+1)+'着）').join('・'):'なし')+'。この艇を低く評価した理由を、展示・モーター・選手成績・進入コースの保存データから再点検する。');
+  }
+  if(bestTicketOverlap===3){
+   add('ticket_ordering','【着順構成ミス】実際の3艇は同じ買い目に含められていたが、着順が不一致。艇の選定ではなく、1着・2着・3着の序列とフォーメーション配分が失敗点。');
+  }else{
+   add('ticket_coverage','【買い目配分ミス】1点の中で実際の3艇を最大'+bestTicketOverlap+'艇しか拾えていない。候補の選定に加え、10点の組み合わせ配分が実際の決着をカバーできていたか検証する。');
+  }
+  if(attack&&attackFinish>=4){
+   add('attack_missed','【攻め筋の読み違い】攻め候補の'+attack+'号艇は'+attackFinish+'着。想定した攻めが成立しなかったのか、攻める艇の選定自体が違ったのかを、進入・展示・決まり手データで分けて確認する。');
+  }
  }else{
-  findings.push('勝者はAI評価上位'+winnerRank+'位に含まれており、艇の選定より着順の組み立てが課題だった可能性がある。');
+  findings.push('買い目の着順まで一致。今回の予想は的中しており、失敗課題の抽出対象ではない。');
  }
- if(predictedWinnerFinish>=2){
-  add('top_pick_not_win','AI評価1位の'+predictedWinner+'号艇は'+predictedWinnerFinish+'着。軸艇の1着固定が妥当だったか、2・3着候補との序列を分けて検証する。');
+ if(!exactTicket&&hypotheses.length===0){
+  add('review_data_limit','【追加検証が必要】不的中の事実は確認できるが、保存された予想順位・進入・展示データだけでは原因を一つに絞れない。次回は展示ST・直前進入・気象の取得状況も含めて比較する。');
  }
- if(winnerCourse>=3&&predictedWinnerCourse===1){
-  add('inside_bias','AIは1コース想定艇を最上位に置いたが、実際の勝者は'+winnerCourse+'コース。センター・外枠の攻めやインの残りやすさを比較する評価が不足していなかったか検証する。');
- }
- if(attack&&attackFinish>=4){
-  add('attack_missed','攻め候補の'+attack+'号艇は3着以内に入らなかった。攻め筋の根拠（進入・展示ST・足評価）と実際の結果を分けて確認し、攻め候補の選び方を見直す。');
- }else if(attack&&attackFinish>0){
-  findings.push('攻め候補は3着以内に入り、攻める艇の選定自体は一定の根拠を保った。');
- }
- if(overlap<=1){
-  add('top3_low_overlap','AI上位3艇と実際の3着以内の重複が'+overlap+'/3艇。1着だけでなく相手候補の選定も含めて艇別評価を再検証する。');
- }
- if(bestTicketOverlap===3&&!exactTicket){
-  add('ticket_ordering','買い目に実際の3艇は含まれていたが着順が違った。艇の選定より、1着・2着・3着の順序付けとフォーメーション配分を検証する。');
- }else if(bestTicketOverlap<=1){
-  add('ticket_coverage','実際の3艇を買い目で最大'+bestTicketOverlap+'艇しか拾えていない。候補の広げ方と10点内の配分を見直す。');
- }
- if(!hypotheses.length){
-  hypotheses.push('今回の結果では明確な大きな評価ミスは検出されなかった。次の同条件レースでも上位評価と着順の一致が続くか確認する。');
- }
- return {version:2,winner,predictedWinner,winnerRank:winnerRank||null,predictedWinnerFinish:predictedWinnerFinish||null,top3Overlap:overlap,bestTicketOverlap,exactTicket,winnerCourse,predictedWinnerCourse,attackBoat:attack,attackFinish:attackFinish||null,decision,tags,findings,hypotheses,reviewedAt:new Date().toISOString(),evidenceLevel:snap.reviewSchema>=2?'予想時スナップショットあり':'旧形式の予想記録'};
+ return {version:3,winner,predictedWinner,winnerRank:winnerRank||null,predictedWinnerFinish:predictedWinnerFinish||null,top3Overlap:overlap,bestTicketOverlap,exactTicket,winnerCourse,predictedWinnerCourse,attackBoat:attack,attackFinish:attackFinish||null,decision,tags,findings,hypotheses,reviewedAt:new Date().toISOString(),evidenceLevel:snap.reviewSchema>=2?'予想時スナップショットあり':'旧形式の予想記録'};
 }
 function renderPostRaceReview(log){
  const r=log.postRaceReview||createPostRaceReview(log);
