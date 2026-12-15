@@ -520,8 +520,9 @@ async function scanValueRaces(){
    fetch('https://lamrongol.github.io/BoatraceOdds/v3/today.json?refresh='+Date.now(),{cache:'no-store'})
   ]);
   if(!programRes.ok)throw new Error('出走表API HTTP '+programRes.status);
-  if(!oddsRes.ok)throw new Error('オッズAPI HTTP '+oddsRes.status);
-  const [programData,oddsData]=await Promise.all([programRes.json(),oddsRes.json()]);
+  const programData=await programRes.json();
+  let oddsData=null;
+  if(oddsRes.ok){try{oddsData=await oddsRes.json()}catch(_){oddsData=null}}
   const oddsRecords=Array.isArray(oddsData)?oddsData:(Array.isArray(oddsData?.odds)?oddsData.odds:[]);
   const n=v=>v==null||v===''?NaN:Number(v),candidates=[];
   const stadiums=programData?.programs?.stadiums||{};
@@ -563,7 +564,9 @@ async function scanValueRaces(){
   candidates.sort((a,b)=>b.avgGap-a.avgGap||b.bestGap.gap-a.bestGap.gap||b.quality-a.quality);
   const picks=candidates.filter(x=>x.avgGap>=8||x.bestGap.gap>=18).slice(0,5);
   if(!picks.length){
-   out.innerHTML='<div class="notice">現時点でAI評価と市場人気に大きなズレがあるレースは見つかりませんでした。オッズ未配信のレースは判定対象外です。無理に買い場を作らず、見送りでOK。</div><div class="api-status">比較できたレース '+candidates.length+'件</div>';
+   out.innerHTML=candidates.length
+    ?'<div class="notice">現時点でAI評価と市場人気に大きなズレがあるレースは見つかりませんでした。無理に買い場を作らず、見送りでOK。</div><div class="api-status">比較できたレース '+candidates.length+'件</div>'
+    :'<div class="notice">出走表のAI評価は取得しましたが、オッズ配信元が応答しないため市場との比較ができません。現在のオッズは未取得です。公式オッズを確認し、復旧後に再比較してください。</div><div class="api-status">妙味判定：保留（オッズ未取得）</div>';
    return;
   }
   out.innerHTML='<div class="notice">AI艇評価から組み立てた3連単全120通りの順位と、市場オッズ順位を比較した試験的なスクリーニングです。AI順位は的中確率ではなく、妙味や利益を保証しません。オッズ配信は約30分間隔です。</div>'+
@@ -650,7 +653,7 @@ async function loadRaceOdds(){
   rows.sort((a,b)=>b.gap-a.gap||a.odds-b.odds);
   const now=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
   out.innerHTML=rows.length?'<div class="notice">取得 '+now+' · オッズ専用配信元（約30分間隔で更新）。市場順位は取得できたAI候補内の比較です。妙味候補は期待値・的中確率を示すものではありません。</div><div class="muted" style="margin:8px 0">AI順位と市場順位の差が大きいほど、AI評価に対してオッズが高い候補です。</div>'+rows.map(x=>'<div class="ticket"><div><b>'+x.ticket+'</b><br><small>AI '+x.aiRank+'位 ／ 市場 '+x.marketRank+'位 · '+apiEsc(x.label)+'</small></div><div style="text-align:right"><strong>'+x.odds.toFixed(1)+'倍</strong><br><small>損益分岐 '+(100/x.odds).toFixed(1)+'%</small></div></div>').join(''):'対象買い目のオッズがありません。組み合わせ未配信、欠場艇、または配信データ不足の可能性があります。';
- }catch(e){out.textContent='取得できませんでした：'+(e.message||'通信エラー')+'。配信元は約30分間隔で更新されるため、公式オッズも確認してください。'}
+ }catch(e){out.textContent='オッズ未取得：'+(e.message||'通信エラー')+'。出走表・AI分析とは別の配信元のため、公式オッズを確認してください。'}
 }
 async function autoCheckResults(){
  const out=$('resultCheckStatus'),btn=document.querySelector('#history button[onclick="autoCheckResults()"]');
