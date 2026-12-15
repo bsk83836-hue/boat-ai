@@ -202,7 +202,7 @@ async function loadRaceData(){
   if(!race)throw new Error('選択した場・レースのデータがありません。未開催・未掲載の可能性があります。');
   const racersByLane=race.racers||{};
   let preview=race.preview||null,previewRacers=preview?.racers||{};
-  const previewCountNow=Object.values(previewRacers).filter(p=>Number(p?.exhibition_time)>0||p?.start_timing!=null).length;
+  const previewCountNow=Object.values(previewRacers).filter(p=>Number(p?.exhibition_time)>0).length;
   if(!preview||previewCountNow<4){
    const fallback=await fetchPreviewRace(stadiumNo,raceNo);
    if(fallback){
