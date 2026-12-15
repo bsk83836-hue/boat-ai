@@ -577,32 +577,33 @@ async function scanValueRaces(){
 }
 
 async function scanNextBestRace(){
- const btn=$('nextBestBtn'),out=$('nextBestRace');btn.disabled=true;btn.textContent='全国のレースを比較中…';out.innerHTML='公開データを取得しています。';
- try{
-  const res=await fetch('https://boatraceopenapi.github.io/api/v1/today.json',{cache:'no-store'});if(!res.ok)throw new Error('データ取得エラー HTTP '+res.status);const data=await res.json();
-  const stadiums=data?.programs?.stadiums||{},candidates=[];
-  const n=v=>v==null||v===''?NaN:Number(v);
-  for(const [sid,stadium] of Object.entries(stadiums))for(const [rn,race] of Object.entries(stadium?.races||{})){
-   if(!isUpcomingRace(race))continue;
-   const entrants=race.racers||{},preview=race.preview||{},pr=preview.racers||{},rows=[];
-   for(let lane=1;lane<=6;lane++){const r=entrants[String(lane)]||{},p=pr[String(lane)]||{};if(!r.name)continue;rows.push({lane,national:n(r.national_win_rate),local:n(r.local_win_rate),motor:n(r.motor_top_2_percent),exhibition:n(p.exhibition_time)});}
-   if(rows.length!==6)continue;
-   const exp=rows.filter(x=>Number.isFinite(x.exhibition)).length,mot=rows.filter(x=>Number.isFinite(x.motor)).length;
-   const quality=Math.round((rows.filter(x=>Number.isFinite(x.national)||Number.isFinite(x.local)).length/6)*35+(mot/6)*25+(exp/6)*40);
-   if(quality<65)continue;
-   const best=Math.min(...rows.filter(x=>Number.isFinite(x.exhibition)).map(x=>x.exhibition));
-   const score=rows.map(x=>50+(Number.isFinite(x.national)?(x.national-5.5)*4:0)+(Number.isFinite(x.local)?(x.local-5.5)*1.5:0)+(Number.isFinite(x.motor)?(x.motor-30)*.22:0)+(Number.isFinite(x.exhibition)?(best-x.exhibition)*35:0)+(x.lane===1?5:0));
-   const sorted=score.slice().sort((a,b)=>b-a),spread=sorted[0]-sorted[1],inner=score[0],outside=Math.max(...score.slice(3));
-   const balance=Math.max(0,Math.min(100,Math.round(quality*.55+Math.max(0,inner-outside)*1.2+Math.min(12,spread)*1.4)));
-   candidates.push({venue:venues[Number(sid)-1]||sid,race:Number(rn),quality,balance,exhibition:exp});
-  }
-  candidates.sort((a,b)=>b.balance-a.balance||b.quality-a.quality);
-  const pick=candidates[0];
-  if(!pick){out.innerHTML='<div class="notice">条件を満たす候補がありません。今日は無理に勝負せず、見送りでOK。</div>';return;}
-  out.innerHTML='<div style="margin-top:12px"><div class="gold" style="font-size:11px;letter-spacing:1px">TODAY’S TOP CANDIDATE</div><div style="font-size:24px;font-weight:800;color:var(--gold2);margin:7px 0">'+apiEsc(pick.venue)+' '+pick.race+'R</div><div class="row"><span class="tag">評価 '+pick.balance+'/100</span><span class="tag">データ充実度 '+pick.quality+'%</span></div><p class="muted">展示 '+pick.exhibition+'/6艇取得。出走表の充実度と簡易艇評価から選んだ候補です。的中確率ではなく、オッズ・直前気配を含む最終判断前のスクリーニングです。</p><button class="btn secondary" onclick="openNextBestRace(\''+apiEsc(pick.venue)+'\','+pick.race+')">このレースを詳しく分析する　→</button></div>';
- }catch(e){out.innerHTML='<div class="notice">取得できませんでした：'+apiEsc(e.message||'通信エラー')+'</div>'}
- finally{btn.disabled=false;btn.textContent='もう一度チェックする　↻';if(!window.nextBestAutoRefresh){window.nextBestAutoRefresh=setInterval(()=>{if(document.visibilityState==='visible'&&!$('nextBestBtn').disabled)scanNextBestRace()},120000)}}
-}
+  const btn=$('nextBestBtn'),out=$('nextBestRace');btn.disabled=true;btn.textContent='全国のレースを比較中…';out.innerHTML='公開データを取得しています。';
+  try{
+   const res=await fetch('https://boatraceopenapi.github.io/api/v1/today.json',{cache:'no-store'});if(!res.ok)throw new Error('データ取得エラー HTTP '+res.status);const data=await res.json();
+   const stadiums=data?.programs?.stadiums||{},candidates=[],n=v=>v==null||v===''?NaN:Number(v);
+   for(const [sid,stadium] of Object.entries(stadiums))for(const [rn,race] of Object.entries(stadium?.races||{})){
+    if(!isUpcomingRace(race))continue;
+    const entrants=race.racers||{},pr=race.preview?.racers||{},rows=[];
+    for(let lane=1;lane<=6;lane++){const r=entrants[String(lane)]||{},p=pr[String(lane)]||{};if(!r.name)continue;rows.push({lane,national:n(r.national_win_rate),local:n(r.local_win_rate),motor:n(r.motor_top_2_percent),exhibition:n(p.exhibition_time)});}
+    if(rows.length!==6)continue;
+    const exp=rows.filter(x=>Number.isFinite(x.exhibition)).length,mot=rows.filter(x=>Number.isFinite(x.motor)).length,stats=rows.filter(x=>Number.isFinite(x.national)||Number.isFinite(x.local)).length;
+    const baseQuality=Math.round((stats/6)*35+(mot/6)*25),exhibitionQuality=Math.round((exp/6)*40),quality=baseQuality+exhibitionQuality;
+    // 展示前でも出走表・モーター情報がそろえば暫定候補として残す
+    if(baseQuality<45)continue;
+    const times=rows.filter(x=>Number.isFinite(x.exhibition)).map(x=>x.exhibition),best=times.length?Math.min(...times):null;
+    const score=rows.map(x=>50+(Number.isFinite(x.national)?(x.national-5.5)*4:0)+(Number.isFinite(x.local)?(x.local-5.5)*1.5:0)+(Number.isFinite(x.motor)?(x.motor-30)*.22:0)+(best!==null&&Number.isFinite(x.exhibition)?(best-x.exhibition)*35:0)+(x.lane===1?5:0));
+    const sorted=score.slice().sort((a,b)=>b-a),spread=sorted[0]-sorted[1],inner=score[0],outside=Math.max(...score.slice(3));
+    const balance=Math.max(0,Math.min(100,Math.round(baseQuality*.7+exhibitionQuality*.3+Math.max(0,inner-outside)*1.2+Math.min(12,spread)*1.4)));
+    candidates.push({venue:venues[Number(sid)-1]||sid,race:Number(rn),quality,balance,exhibition:exp});
+   }
+   candidates.sort((a,b)=>b.balance-a.balance||b.quality-a.quality);
+   const pick=candidates[0];
+   if(!pick){out.innerHTML='<div class="notice">出走表・モーター情報がまだ十分にそろっていません。データ更新後にもう一度確認してください。</div>';return;}
+   const preliminary=pick.exhibition<4;
+   out.innerHTML='<div style="margin-top:12px"><div class="gold" style="font-size:11px;letter-spacing:1px">TODAY’S TOP CANDIDATE</div><div style="font-size:24px;font-weight:800;color:var(--gold2);margin:7px 0">'+apiEsc(pick.venue)+' '+pick.race+'R</div><div class="row"><span class="tag">評価 '+pick.balance+'/100</span><span class="tag">データ充実度 '+pick.quality+'%</span></div><p class="muted">展示 '+pick.exhibition+'/6艇取得。'+(preliminary?'展示情報が未公開のため暫定候補です。展示・進入・気象がそろったら再チェックしてください。':'出走表・モーター・展示情報を反映した候補です。')+' オッズや直前気配を含む最終判断前のスクリーニングです。</p><button class="btn secondary" onclick="openNextBestRace(\''+apiEsc(pick.venue)+'\','+pick.race+')">このレースを詳しく分析する　→</button></div>';
+  }catch(e){out.innerHTML='<div class="notice">取得できませんでした：'+apiEsc(e.message||'通信エラー')+'</div>'}
+  finally{btn.disabled=false;btn.textContent='もう一度チェックする　↻';if(!window.nextBestAutoRefresh){window.nextBestAutoRefresh=setInterval(()=>{if(document.visibilityState==='visible'&&!$('nextBestBtn').disabled)scanNextBestRace()},120000)}}
+ }
 function openNextBestRace(venue,race){
  $('venueSelect').value=venue;$('raceSelect').value=race+'R';$('aVenue').value=venue;$('aRace').value=race+'R';go('analyze');loadRaceData();
 }
