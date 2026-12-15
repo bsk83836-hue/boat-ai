@@ -421,10 +421,15 @@ function buildAIStrategyCard(strategy,reason,isAuto){
 }
 function getAdaptiveLearning(){
  const rows=logs.filter(x=>Array.isArray(x.actualBoatNumbers)&&x.actualBoatNumbers.length===3&&Array.isArray(x.entryCourseMap));
- const laneWins=Array(6).fill(0),laneStarts=Array(6).fill(0),strategyStats={},attackStarts=Array(6).fill(0),attackTop3=Array(6).fill(0);
+ const laneWins=Array(6).fill(0),laneStarts=Array(6).fill(0),courseWins=Array(6).fill(0),courseTop3=Array(6).fill(0),courseStarts=Array(6).fill(0),strategyStats={},attackStarts=Array(6).fill(0),attackTop3=Array(6).fill(0);
  rows.forEach(log=>{
   (log.entryCourseMap||[]).forEach(x=>{const lane=Number(x.lane);if(lane>=1&&lane<=6)laneStarts[lane-1]++;});
   const winner=Number(log.actualBoatNumbers[0]);if(winner>=1&&winner<=6)laneWins[winner-1]++;
+  const actualCourses=Array.isArray(log.actualCourse)?log.actualCourse.map(Number):[];
+  if(actualCourses.length===3&&actualCourses.every(c=>Number.isInteger(c)&&c>=1&&c<=6)){
+   (log.entryCourseMap||[]).forEach(x=>{const c=Number(x.course);if(c>=1&&c<=6)courseStarts[c-1]++;});
+   actualCourses.forEach((c,i)=>{courseTop3[c-1]++;if(i===0)courseWins[c-1]++;});
+  }
   const key=log.strategy||'未分類';if(!strategyStats[key])strategyStats[key]={n:0,hits:0};strategyStats[key].n++;if(log.hitRecommended)strategyStats[key].hits++;
   const review=log.predictionReview,attackLane=Number(review?.attackBoat),finish=Number(review?.attackFinish);
   if(review&&attackLane>=1&&attackLane<=6&&finish>=1&&finish<=6){
@@ -432,7 +437,10 @@ function getAdaptiveLearning(){
    if(course>=1&&course<=6){attackStarts[course-1]++;if(finish<=3)attackTop3[course-1]++;}
   }
  });
- return {sample:rows.length,laneWins,laneStarts,laneRates:laneWins.map((w,i)=>laneStarts[i]?w/laneStarts[i]:1/6),strategyStats,attackStarts,attackTop3,attackRates:attackTop3.map((w,i)=>attackStarts[i]?w/attackStarts[i]:0)};
+ const laneRates=laneWins.map((w,i)=>(w+2)/(laneStarts[i]+12));
+ const courseTop3Rates=courseTop3.map((w,i)=>(w+6)/(courseStarts[i]+12));
+ const courseWinRates=courseWins.map((w,i)=>(w+2)/(courseStarts[i]+12));
+ return {sample:rows.length,laneWins,laneStarts,laneRates,courseWins,courseTop3,courseStarts,courseTop3Rates,courseWinRates,strategyStats,attackStarts,attackTop3,attackRates:attackTop3.map((w,i)=>attackStarts[i]?w/attackStarts[i]:0)};
 }
 function generate(){
  const venue=$('aVenue').value,race=$('aRace').value;let strategy=$('strategy').value;
@@ -469,7 +477,8 @@ function generate(){
  if(strategy==='展開穴狙い')score=score.map(x=>({...x,score:x.score+(x.lane>=3?.45:0)}));
  if(strategy==='AI_AUTO'){const choice=chooseAIStrategy(score);strategy=choice.name;window.aiStrategyReason=choice.reason;window.aiStrategyAuto=true;}else{window.aiStrategyReason='手動で選択された狙い方です。';window.aiStrategyAuto=false;}
  const learning=getAdaptiveLearning();
- if(learning.sample>=24){score=score.map(x=>{const rate=learning.laneRates[x.lane-1],adjust=Math.max(-0.22,Math.min(0.22,(rate-1/6)*1.35));return {...x,score:x.score+adjust,parts:(x.parts?x.parts+' / ':'')+'艇番履歴補正 '+(adjust>=0?'+':'')+adjust.toFixed(2)};});}
+ if(learning.sample>=24){score=score.map(x=>{const n=learning.laneStarts[x.lane-1]||0,rate=learning.laneRates[x.lane-1],adjust=n>=12?Math.max(-0.10,Math.min(0.10,(rate-1/6)*0.75)):0;return adjust?{...x,score:x.score+adjust,parts:(x.parts?x.parts+' / ':'')+'艇番履歴補正 '+(adjust>=0?'+':'')+adjust.toFixed(2)+'（'+n+'走）'}:x;});}
+ if(learning.courseStarts.some(n=>n>=18)){score=score.map(x=>{const course=Number(lastRaceRows.find(r=>r.lane===x.lane)?.course)||x.lane,n=learning.courseStarts[course-1]||0,rate=learning.courseTop3Rates[course-1]||0.5,adjust=n>=18?Math.max(-0.14,Math.min(0.14,(rate-0.5)*0.45)):0;return adjust?{...x,score:x.score+adjust,parts:(x.parts?x.parts+' / ':'')+'進入コース履歴補正 '+(adjust>=0?'+':'')+adjust.toFixed(2)+'（'+course+'コース '+n+'走・3着内 '+Math.round(rate*100)+'%）'}:x;});}
  if(learning.attackStarts.some(n=>n>=12)){score=score.map(x=>{const course=Number(lastRaceRows.find(r=>r.lane===x.lane)?.course)||x.lane,n=learning.attackStarts[course-1]||0,rate=learning.attackRates[course-1]||0,adjust=n>=12?Math.max(-0.18,Math.min(0.18,(rate-0.5)*0.36)):0;return adjust?{...x,score:x.score+adjust,parts:(x.parts?x.parts+' / ':'')+'攻め筋履歴補正 '+(adjust>=0?'+':'')+adjust.toFixed(2)+'（'+course+'コース '+n+'件）'}:x;});}
  const gradeFor=v=>{const n=Math.max(0,Math.min(100,Math.round(55+(v-3)*20)));return {points:n,grade:n>=90?'SSS':n>=82?'SS':n>=74?'S':n>=66?'A':n>=56?'B':n>=44?'C':'D'};};
  score=score.map(x=>({...x,...gradeFor(x.score)}));
@@ -816,9 +825,9 @@ function renderReviewDashboard(){
  const reviewed=logs.filter(x=>Array.isArray(x.actual)&&x.predictionSnapshot?.rankedBoats?.length);
  const captured=reviewed.filter(x=>(x.postRaceReview||createPostRaceReview(x))?.winnerRank>0).length;
  const top3=reviewed.filter(x=>(x.postRaceReview||createPostRaceReview(x))?.top3Overlap>=2).length;
- const tags={inner_bias:0,winner_outside_rank:0,attack_missed:0,top3_low_overlap:0};
+ const tags={inner_bias:0,winner_outside_rank:0,winner_low_rank:0,top_pick_not_win:0,attack_missed:0,top3_low_overlap:0,ticket_ordering:0,ticket_coverage:0};
  reviewed.forEach(x=>(x.postRaceReview||createPostRaceReview(x))?.tags?.forEach(t=>{if(tags[t]!=null)tags[t]++}));
- const rows=[['イン過大評価の可能性','inner_bias'],['勝者を上位評価できなかった','winner_outside_rank'],['攻め候補が不発','attack_missed'],['上位3艇の重複が1艇以下','top3_low_overlap']];
+ const rows=[['イン過大評価の可能性','inner_bias'],['勝者を評価上位に置けなかった','winner_outside_rank'],['勝者の評価順位が4位以下','winner_low_rank'],['AI評価1位が1着を逃した','top_pick_not_win'],['攻め候補が不発','attack_missed'],['上位3艇の重複が1艇以下','top3_low_overlap'],['買い目の着順順序が不一致','ticket_ordering'],['買い目の候補捕捉不足','ticket_coverage']];
  const patternHtml=rows.map(([label,key])=>'<div class="ticket"><span>'+label+'</span><b>'+tags[key]+'件</b></div>').join('');
  const enough=reviewed.length>=12;
  $('historyReviewDashboard').innerHTML='<div class="card review-dashboard"><div class="row"><h2 style="margin:0">AI分析・改善状況</h2><span class="tag">REVIEW v2</span></div><div class="review-grid"><div><small>詳細レビュー可能</small><b>'+reviewed.length+'件</b></div><div><small>勝者をAI順位内で捕捉</small><b>'+captured+'件</b></div><div><small>上位3艇が2艇以上重複</small><b>'+top3+'件</b></div><div><small>レビュー対象率</small><b>'+ (logs.filter(x=>Array.isArray(x.actual)).length?Math.round(reviewed.length/logs.filter(x=>Array.isArray(x.actual)).length*100):0)+'%</b></div></div><h3>繰り返し確認する改善テーマ</h3>'+patternHtml+'<div class="notice">'+(enough?'詳細レビューが12件以上あります。傾向を比較し、次の段階で条件別の補正を検証できます。':'詳細レビュー '+reviewed.length+'/12件。まだ自動補正を強めず、まず同じ失敗が繰り返されるか観察します。')+' 現時点ではレビュー件数を増やす段階で、改善効果が証明されたという意味ではありません。</div></div>';
@@ -828,8 +837,9 @@ function renderHistory(){
  if($('historySummary'))$('historySummary').innerHTML='<div class="stat"><b>'+checked.length+'</b><span>照合済み</span></div><div class="stat"><b>'+hits5+'</b><span>おすすめ5点 的中</span></div><div class="stat"><b>'+rate5+'%</b><span>おすすめ5点 的中率</span></div><div class="stat"><b>'+rate10+'%</b><span>10点候補 的中率</span></div>';
  renderReviewDashboard();
  const learning=getAdaptiveLearning();
- const attackSamples=learning.attackStarts.reduce((a,b)=>a+b,0);
- const learningNote='<div class="notice" style="margin:10px 0">既存の履歴補正：艇番別 '+learning.sample+'レース。攻め筋レビュー '+attackSamples+'件。新しい詳細レビューは予想時スナップショットが保存されたレースから対象になります。</div>';
+ const attackSamples=learning.attackStarts.reduce((a,b)=>a+b,0),courseSamples=learning.courseStarts.reduce((a,b)=>a+b,0);
+ const courseNote=learning.courseStarts.map((n,i)=>n>=18?((i+1)+'コース '+n+'走・3着内 '+Math.round(learning.courseTop3Rates[i]*100)+'%'):null).filter(Boolean).join(' ／ ');
+ const learningNote='<div class="notice" style="margin:10px 0">履歴補正：艇番別 '+learning.sample+'レース（各艇12走以上で小幅補正）／進入コース別 '+courseSamples+'走（各コース18走以上で小幅補正）。攻め筋レビュー '+attackSamples+'件。'+(courseNote?'<br>コース実績：'+apiEsc(courseNote):'<br>コース別補正は各コース18走に達したものから開始します。')+'<br>少数データで過剰反応しないよう、過去平均との差を平滑化し補正幅を制限しています。</div>';
  $('historyList').innerHTML=learningNote+(logs.length?logs.map(x=>'<div class="card" style="margin:9px 0"><div class="row"><b>'+apiEsc(x.venue)+' '+apiEsc(x.race)+'</b><span class="tag">'+apiEsc(x.date)+'</span></div><p class="muted">'+apiEsc(x.strategy||'')+' · 10点候補／おすすめ5点</p><div class="gold">おすすめ：'+(x.tickets||[]).slice(0,5).map(t=>t.join('-')).join('　/　')+'</div>'+(x.actual?'<div class="notice">実着順 '+x.actual.join('-')+(x.actualCourse?'（進入コース '+x.actualCourse.join('-')+'）':'')+' · '+(x.hit?'予想的中':'予想不的中')+(x.payout100!=null?' · 100円払戻 '+Number(x.payout100).toLocaleString()+'円':'')+'</div>'+renderPostRaceReview(x):'<div class="api-status">結果未照合（未開催・結果未公開・データ未取得の可能性があります）</div>')+'<button class="btn ghost" style="margin-top:10px" onclick="deleteLog('+Number(x.id)+')">この履歴を削除</button></div>').join(''):'<div class="empty">まだ予想履歴がありません。AI分析から候補を作成してください。</div>');
 }
 
