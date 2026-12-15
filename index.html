@@ -750,40 +750,67 @@ function createPostRaceReview(log){
  const snap=log.predictionSnapshot||{},ranked=(snap.rankedBoats||[]).map(Number),top3=(snap.top3Boats||ranked.slice(0,3)).map(Number),actual=(log.actual||[]).map(Number),actualCourse=(log.actualCourse||[]).map(Number);
  if(!actual.length||!ranked.length)return null;
  const winner=actual[0],predictedWinner=ranked[0],winnerRank=ranked.indexOf(winner)+1,overlap=top3.filter(x=>actual.slice(0,3).includes(x)).length;
+ const predictedWinnerFinish=actual.indexOf(predictedWinner)+1;
  const attack=Number(snap.attackScenario?.lane)||null,attackFinish=attack?actual.indexOf(attack)+1:0;
- const tags=[];
- if(winnerRank===0)tags.push('winner_outside_rank');
- if(predictedWinner===1&&actualCourse[0]>=3)tags.push('inner_bias');
- if(attack&&attackFinish===0)tags.push('attack_missed');
- if(overlap<=1)tags.push('top3_low_overlap');
- if(winnerRank===1)tags.push('winner_rank1');
- const findings=[];
- findings.push(winnerRank>0?'実際の1着艇はAI評価 '+winnerRank+'位。':'実際の1着艇はAI評価上位リスト外。');
- findings.push('AI上位3艇と実際の3着以内の重複は'+overlap+'/3艇。');
- if(attack)findings.push('攻め候補 '+attack+'号艇は'+(attackFinish?attackFinish+'着':'3着以内に入らず')+'。');
- else findings.push('攻め候補は事前に特定されていない。');
- if(snap.featureSnapshot){
-  const fs=snap.featureSnapshot;
-  if(fs.windSpeed!=null)findings.push('事前の風 '+(fs.windDirection||'不明')+' '+fs.windSpeed+'m/s、波高 '+(fs.wave??'不明')+'cm。');
-  const knownEx=(fs.exhibition||[]).filter(x=>x.time!=null).length;
-  findings.push('展示タイム取得 '+knownEx+'/6艇。');
-  const moved=(fs.courseMap||[]).filter(x=>Number(x.course)!==Number(x.lane)).length;
-  findings.push('進入変更 '+moved+'艇を事前データに記録。');
+ const tickets=(snap.tickets||log.tickets||[]).map(t=>t.map(Number));
+ const bestTicketOverlap=Math.max(0,...tickets.map(t=>t.filter(x=>actual.includes(x)).length));
+ const exactTicket=tickets.some(t=>t.join('-')===actual.join('-'));
+ const courseMap=snap.featureSnapshot?.courseMap||log.entryCourseMap||[];
+ const winnerCourse=actualCourse[0]||Number(courseMap.find(x=>Number(x.lane)===winner)?.course)||null;
+ const predictedWinnerCourse=Number(courseMap.find(x=>Number(x.lane)===predictedWinner)?.course)||predictedWinner;
+ const decision=log.actualResultSnapshot?.decisionMethod||null;
+ const tags=[],findings=[],hypotheses=[];
+ const add=(tag,detail)=>{tags.push(tag);hypotheses.push(detail);};
+ findings.push('AIの艇評価1位は'+predictedWinner+'号艇。実際の1着は'+winner+'号艇（事前評価'+(winnerRank?winnerRank+'位':'6艇の順位外')+'）。');
+ findings.push('AI上位3艇と実際の3着以内の重複は'+overlap/1+'艇。買い目10点内で実着順を完全一致したものは'+(exactTicket?'あり':'なし')+'。');
+ findings.push('買い目の中で実際の3艇を最も多く含んだ点数は'+bestTicketOverlap+'/3艇。');
+ if(predictedWinnerFinish)findings.push('AI評価1位の'+predictedWinner+'号艇は実際には'+predictedWinnerFinish+'着。');
+ if(winnerCourse)findings.push('実際の勝者は'+winnerCourse+'コースからの'+winner+'号艇。事前想定コースは'+predictedWinnerCourse+'コース。');
+ if(attack)findings.push('攻め筋予測は「'+(snap.attackScenario.type||'攻め候補')+'」で、候補の'+attack+'号艇は'+(attackFinish?attackFinish+'着':'4着以下')+'。');
+ else findings.push('事前の攻め候補は特定されていないため、攻め筋の的中判定は対象外。');
+ if(decision)findings.push('公開結果データの決まり手：'+decision+'。');
+ const fs=snap.featureSnapshot;
+ if(fs){
+  findings.push('予想時の展示タイム取得は'+(fs.exhibition||[]).filter(x=>x.time!=null).length+'/6艇、進入変更は'+(fs.courseMap||[]).filter(x=>Number(x.course)!==Number(x.lane)).length+'艇。');
+  findings.push('予想時の気象入力：風'+(fs.windDirection||'未入力')+' '+(fs.windSpeed??'未取得')+'m/s、波高 '+(fs.wave??'未取得')+'cm。');
  }
- const hypotheses=[];
- if(tags.includes('inner_bias'))hypotheses.push('イン逃げを強く見積もりすぎた可能性。進入コース・スタート・外枠の攻め材料を再確認する。');
- if(tags.includes('winner_outside_rank'))hypotheses.push('実際の勝者を評価上位に置けなかった。選手・モーター・展示・当地コース評価の不足を確認する。');
- if(tags.includes('attack_missed'))hypotheses.push('想定した攻め候補が結果に結びつかなかった。攻め筋の前提と実際の進入・ST情報を照合する。');
- if(tags.includes('top3_low_overlap'))hypotheses.push('上位評価の組み立て自体を再点検する。');
- if(!hypotheses.length)hypotheses.push('大きな評価ズレは限定的。別レースでも同じ傾向が続くか確認する。');
- return {version:1,winner,predictedWinner,winnerRank:winnerRank||null,top3Overlap:overlap,attackBoat:attack,attackFinish:attackFinish||null,tags,findings,hypotheses,reviewedAt:new Date().toISOString(),evidenceLevel:snap.reviewSchema>=2?'予想時スナップショットあり':'旧形式の予想記録'};
+ if(winnerRank===0){
+  add('winner_outside_rank','実際の勝者 '+winner+'号艇をAIの艇別評価上位に置けなかった。まずこの艇の選手・モーター・コース実績・展示評価のうち、予想時に取得できていた項目を個別に再点検する。');
+ }else if(winnerRank>=4){
+  add('winner_low_rank','実際の勝者 '+winner+'号艇はAI評価'+winnerRank+'位。上位候補との差が生まれた評価項目を見直す必要がある。');
+ }else{
+  findings.push('勝者はAI評価上位'+winnerRank+'位に含まれており、艇の選定より着順の組み立てが課題だった可能性がある。');
+ }
+ if(predictedWinnerFinish>=2){
+  add('top_pick_not_win','AI評価1位の'+predictedWinner+'号艇は'+predictedWinnerFinish+'着。軸艇の1着固定が妥当だったか、2・3着候補との序列を分けて検証する。');
+ }
+ if(winnerCourse>=3&&predictedWinnerCourse===1){
+  add('inside_bias','AIは1コース想定艇を最上位に置いたが、実際の勝者は'+winnerCourse+'コース。センター・外枠の攻めやインの残りやすさを比較する評価が不足していなかったか検証する。');
+ }
+ if(attack&&attackFinish>=4){
+  add('attack_missed','攻め候補の'+attack+'号艇は3着以内に入らなかった。攻め筋の根拠（進入・展示ST・足評価）と実際の結果を分けて確認し、攻め候補の選び方を見直す。');
+ }else if(attack&&attackFinish>0){
+  findings.push('攻め候補は3着以内に入り、攻める艇の選定自体は一定の根拠を保った。');
+ }
+ if(overlap<=1){
+  add('top3_low_overlap','AI上位3艇と実際の3着以内の重複が'+overlap+'/3艇。1着だけでなく相手候補の選定も含めて艇別評価を再検証する。');
+ }
+ if(bestTicketOverlap===3&&!exactTicket){
+  add('ticket_ordering','買い目に実際の3艇は含まれていたが着順が違った。艇の選定より、1着・2着・3着の順序付けとフォーメーション配分を検証する。');
+ }else if(bestTicketOverlap<=1){
+  add('ticket_coverage','実際の3艇を買い目で最大'+bestTicketOverlap+'艇しか拾えていない。候補の広げ方と10点内の配分を見直す。');
+ }
+ if(!hypotheses.length){
+  hypotheses.push('今回の結果では明確な大きな評価ミスは検出されなかった。次の同条件レースでも上位評価と着順の一致が続くか確認する。');
+ }
+ return {version:2,winner,predictedWinner,winnerRank:winnerRank||null,predictedWinnerFinish:predictedWinnerFinish||null,top3Overlap:overlap,bestTicketOverlap,exactTicket,winnerCourse,predictedWinnerCourse,attackBoat:attack,attackFinish:attackFinish||null,decision,tags,findings,hypotheses,reviewedAt:new Date().toISOString(),evidenceLevel:snap.reviewSchema>=2?'予想時スナップショットあり':'旧形式の予想記録'};
 }
 function renderPostRaceReview(log){
  const r=log.postRaceReview||createPostRaceReview(log);
  if(!r)return '<div class="notice">この履歴は詳細な予想時スナップショットがないため、分析できる項目が限られます。新しい予想から詳細レビュー対象になります。</div>';
  const snap=log.predictionSnapshot||{},details=snap.rankedDetails||[];
- const rankHtml=details.length?'<div class="review-ranks">'+details.slice(0,6).map(x=>'<div class="ticket"><span>'+Number(x.lane)+'号艇 '+apiEsc(x.grade||'')+' · '+apiEsc(x.parts||'評価根拠未保存')+'</span><b>'+Number(x.points||0)+'/100</b></div>').join('')+'</div>':'';
- return '<div class="review-card"><div class="row"><b class="gold">AIレース後レビュー</b><span class="tag">'+apiEsc(r.evidenceLevel||'照合済み')+'</span></div><div class="review-grid"><div><small>AI評価1位</small><b>'+Number(r.predictedWinner||0)+'号艇</b></div><div><small>実際の1着</small><b>'+Number(r.winner||0)+'号艇</b></div><div><small>1着艇のAI順位</small><b>'+(r.winnerRank?r.winnerRank+'位':'圏外')+'</b></div><div><small>上位3艇の重複</small><b>'+Number(r.top3Overlap||0)+'/3</b></div></div><h3>AIが見ていた材料</h3><ul>'+((r.findings||[]).map(x=>'<li>'+apiEsc(x)+'</li>').join(''))+'</ul>'+rankHtml+'<h3>今回の成功・失敗要因候補</h3><ul>'+((r.hypotheses||[]).map(x=>'<li>'+apiEsc(x)+'</li>').join(''))+'</ul><p class="muted">これは着順・保存済み予想データからの検証候補です。映像や公式ST・決まり手など未取得情報を推測で補っていません。</p></div>';
+ const rankHtml=details.length?'<h3>予想時の艇別評価根拠</h3><div class="review-ranks">'+details.slice(0,6).map(x=>'<div class="ticket"><span>'+Number(x.lane)+'号艇 '+apiEsc(x.grade||'')+' · '+apiEsc(x.parts||'評価根拠未保存')+'</span><b>'+Number(x.points||0)+'/100</b></div>').join('')+'</div>':'';
+ return '<div class="review-card"><div class="row"><b class="gold">AIレース後レビュー</b><span class="tag">'+apiEsc(r.evidenceLevel||'照合済み')+'</span></div><div class="review-grid"><div><small>AI評価1位</small><b>'+Number(r.predictedWinner||0)+'号艇</b></div><div><small>実際の1着</small><b>'+Number(r.winner||0)+'号艇</b></div><div><small>1着艇のAI順位</small><b>'+(r.winnerRank?r.winnerRank+'位':'圏外')+'</b></div><div><small>上位3艇の重複</small><b>'+Number(r.top3Overlap||0)+'/3</b></div><div><small>買い目内の最大捕捉</small><b>'+Number(r.bestTicketOverlap||0)+'/3</b></div><div><small>AI評価1位の実着</small><b>'+(r.predictedWinnerFinish?r.predictedWinnerFinish+'着':'—')+'</b></div></div><h3>このレースで確認できた事実</h3><ul>'+((r.findings||[]).map(x=>'<li>'+apiEsc(x)+'</li>').join(''))+'</ul>'+rankHtml+'<h3>このレース固有の改善課題</h3><ul>'+((r.hypotheses||[]).map(x=>'<li>'+apiEsc(x)+'</li>').join(''))+'</ul><p class="muted">事実（着順・保存済み予想・取得済み公開データ）と改善仮説を分けて表示しています。映像や未取得STを見たかのような断定はしません。</p></div>';
 }
 function renderReviewDashboard(){
  const reviewed=logs.filter(x=>Array.isArray(x.actual)&&x.predictionSnapshot?.rankedBoats?.length);
