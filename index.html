@@ -757,7 +757,38 @@ function renderHistory(){
 
 function createPostRaceReview(log){
  const snap=log.predictionSnapshot||{},ranked=(snap.rankedBoats||[]).map(Number),top3=(snap.top3Boats||ranked.slice(0,3)).map(Number),actual=(log.actual||[]).map(Number),actualCourse=(log.actualCourse||[]).map(Number);
- if(actual.length<3||ranked.length<3)return null;
+ if(actual.length<3)return null;
+ if(ranked.length<3){
+  const tickets=(snap.tickets||log.tickets||[]).map(t=>Array.isArray(t)?t.map(Number):String(t).split('-').map(Number)).filter(t=>t.length===3&&t.every(n=>n>=1&&n<=6));
+  const bestTicketOverlap=Math.max(0,...tickets.map(t=>t.filter(x=>actual.slice(0,3).includes(x)).length));
+  const exactTicket=tickets.some(t=>t.join('-')===actual.slice(0,3).join('-'));
+  const winner=actual[0],winnerInFirst=tickets.some(t=>t[0]===winner);
+  const findings=['実着順：'+actual.join('-')+'。この履歴には予想時の艇別評価順位が保存されていないため、AI順位との比較はできない。','保存された買い目 '+tickets.length+'点のうち、実着3艇を同時に含んだ最大数は'+bestTicketOverlap+'/3艇。'];
+  const hypotheses=[];
+  const tags=[];
+  if(exactTicket){
+   findings.push('保存された買い目に着順まで完全一致したものがあるため、今回のレースは的中。');
+  }else if(!tickets.length){
+   hypotheses.push('【記録不足】予想買い目も艇別評価順位も保存されていないため、軸・相手・着順構成のどこが原因か判定できない。次回以降の予想では保存データを確認して比較する。');
+   tags.push('review_data_limit');
+  }else{
+   if(!winnerInFirst){
+    hypotheses.push('【軸選定の確認】実際の勝者 '+winner+'号艇を1着に置いた買い目が1点もない。勝者を1着軸にできなかった点を最優先で見直す。');
+    tags.push('winner_not_ticket_axis');
+   }else{
+    hypotheses.push('【軸候補は含めた】実際の勝者 '+winner+'号艇を1着に置いた買い目はあった。次は2・3着の相手選定と組み合わせ配分を見直す。');
+    tags.push('axis_included_companions_review');
+   }
+   if(bestTicketOverlap===3){
+    hypotheses.push('【着順構成ミス】実際の3艇を同じ買い目に含めていたが着順が違う。1・2・3着の序列とフォーメーション配分を検証する。');
+    tags.push('ticket_ordering');
+   }else{
+    hypotheses.push('【買い目の捕捉不足】実着3艇を同時に含めた買い目がなく、1点で最大'+bestTicketOverlap+'艇まで。相手候補の広げ方と10点の配分を見直す。');
+    tags.push('ticket_coverage');
+   }
+  }
+  return {version:4,winner,predictedWinner:null,winnerRank:null,predictedWinnerFinish:null,top3Overlap:null,bestTicketOverlap,exactTicket,winnerCourse:actualCourse[0]||null,predictedWinnerCourse:null,attackBoat:null,attackFinish:null,decision:log.actualResultSnapshot?.decisionMethod||null,tags,findings,hypotheses,reviewedAt:new Date().toISOString(),evidenceLevel:'保存された買い目のみで限定レビュー'};
+ }
  const winner=actual[0],predictedWinner=ranked[0],winnerRank=ranked.indexOf(winner)+1,overlap=top3.filter(x=>actual.slice(0,3).includes(x)).length;
  const predictedWinnerFinish=actual.indexOf(predictedWinner)+1;
  const attack=Number(snap.attackScenario?.lane)||null,attackFinish=attack?actual.indexOf(attack)+1:0;
@@ -818,18 +849,18 @@ function createPostRaceReview(log){
  return {version:3,winner,predictedWinner,winnerRank:winnerRank||null,predictedWinnerFinish:predictedWinnerFinish||null,top3Overlap:overlap,bestTicketOverlap,exactTicket,winnerCourse,predictedWinnerCourse,attackBoat:attack,attackFinish:attackFinish||null,decision,tags,findings,hypotheses,reviewedAt:new Date().toISOString(),evidenceLevel:snap.reviewSchema>=2?'予想時スナップショットあり':'旧形式の予想記録'};
 }
 function renderPostRaceReview(log){
- const r=log.postRaceReview?.version>=3?log.postRaceReview:createPostRaceReview(log);
- if(!r)return '<div class="notice">この履歴は詳細な予想時スナップショットがないため、分析できる項目が限られます。新しい予想から詳細レビュー対象になります。</div>';
+ const r=log.postRaceReview?.version>=4?log.postRaceReview:createPostRaceReview(log);
+ if(!r)return '<div class="notice">【レビュー保留】実着順が3着までそろっていないため、課題を判定できません。結果データを再照合してください。</div>';
  const snap=log.predictionSnapshot||{},details=snap.rankedDetails||[];
  const rankHtml=details.length?'<h3>予想時の艇別評価根拠</h3><div class="review-ranks">'+details.slice(0,6).map(x=>'<div class="ticket"><span>'+Number(x.lane)+'号艇 '+apiEsc(x.grade||'')+' · '+apiEsc(x.parts||'評価根拠未保存')+'</span><b>'+Number(x.points||0)+'/100</b></div>').join('')+'</div>':'';
  return '<div class="review-card"><div class="row"><b class="gold">AIレース後レビュー</b><span class="tag">'+apiEsc(r.evidenceLevel||'照合済み')+'</span></div><div class="review-grid"><div><small>AI評価1位</small><b>'+Number(r.predictedWinner||0)+'号艇</b></div><div><small>実際の1着</small><b>'+Number(r.winner||0)+'号艇</b></div><div><small>1着艇のAI順位</small><b>'+(r.winnerRank?r.winnerRank+'位':'圏外')+'</b></div><div><small>上位3艇の重複</small><b>'+Number(r.top3Overlap||0)+'/3</b></div><div><small>買い目内の最大捕捉</small><b>'+Number(r.bestTicketOverlap||0)+'/3</b></div><div><small>AI評価1位の実着</small><b>'+(r.predictedWinnerFinish?r.predictedWinnerFinish+'着':'—')+'</b></div></div><h3>このレースで確認できた事実</h3><ul>'+((r.findings||[]).map(x=>'<li>'+apiEsc(x)+'</li>').join(''))+'</ul>'+rankHtml+'<h3>このレース固有の改善課題</h3><ul>'+((r.hypotheses||[]).map(x=>'<li>'+apiEsc(x)+'</li>').join(''))+'</ul><p class="muted">事実（着順・保存済み予想・取得済み公開データ）と改善仮説を分けて表示しています。映像や未取得STを見たかのような断定はしません。</p></div>';
 }
 function renderReviewDashboard(){
  const reviewed=logs.filter(x=>Array.isArray(x.actual)&&x.predictionSnapshot?.rankedBoats?.length);
- const captured=reviewed.filter(x=>(x.postRaceReview?.version>=3?x.postRaceReview:createPostRaceReview(x))?.winnerRank>0).length;
+ const captured=reviewed.filter(x=>(x.postRaceReview?.version>=4?x.postRaceReview:createPostRaceReview(x))?.winnerRank>0).length;
  const top3=reviewed.filter(x=>(x.postRaceReview||createPostRaceReview(x))?.top3Overlap>=2).length;
  const tags={inner_bias:0,winner_outside_rank:0,winner_low_rank:0,top_pick_not_win:0,attack_missed:0,top3_low_overlap:0,ticket_ordering:0,ticket_coverage:0};
- reviewed.forEach(x=>(x.postRaceReview?.version>=3?x.postRaceReview:createPostRaceReview(x))?.tags?.forEach(t=>{if(tags[t]!=null)tags[t]++}));
+ reviewed.forEach(x=>(x.postRaceReview?.version>=4?x.postRaceReview:createPostRaceReview(x))?.tags?.forEach(t=>{if(tags[t]!=null)tags[t]++}));
  const rows=[['イン過大評価の可能性','inner_bias'],['勝者を評価上位に置けなかった','winner_outside_rank'],['勝者の評価順位が4位以下','winner_low_rank'],['AI評価1位が1着を逃した','top_pick_not_win'],['攻め候補が不発','attack_missed'],['上位3艇の重複が1艇以下','top3_low_overlap'],['買い目の着順順序が不一致','ticket_ordering'],['買い目の候補捕捉不足','ticket_coverage']];
  const patternHtml=rows.map(([label,key])=>'<div class="ticket"><span>'+label+'</span><b>'+tags[key]+'件</b></div>').join('');
  const enough=reviewed.length>=12;
