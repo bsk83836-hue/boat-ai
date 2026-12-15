@@ -163,6 +163,21 @@ async function fetchOddsFeed(){
  }
  throw new Error('オッズ配信元に接続できません（'+errors.join(' / ')+'）');
 }
+async function fetchPreviewRace(stadiumNo,raceNo){
+ const {ymd,year}=jstDateParts();
+ const urls=['https://boatraceopenapi.github.io/previews/v3/'+year+'/'+ymd+'.json','https://boatraceopenapi.github.io/previews/v3/today.json'];
+ for(const url of urls){
+  try{
+   const res=await fetch(url,{cache:'no-store'});
+   if(!res.ok)continue;
+   const data=await res.json();
+   const list=Array.isArray(data?.previews)?data.previews:[];
+   const race=list.find(x=>Number(x.stadium_number)===Number(stadiumNo)&&Number(x.number)===Number(raceNo));
+   if(race)return race;
+  }catch(_){}
+ }
+ return null;
+}
 async function loadVenueCourseStats(stadiumNo){
  const cacheKey='boatVenueCourseStats_'+stadiumNo,now=Date.now();
  try{const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');if(cached&&now-cached.savedAt<6*60*60*1000){venueTrendCache[stadiumNo]=cached.stats;return cached.stats}}catch(_){}
@@ -186,14 +201,32 @@ async function loadRaceData(){
   const race=data?.programs?.stadiums?.[stadiumNo]?.races?.[raceNo];
   if(!race)throw new Error('選択した場・レースのデータがありません。未開催・未掲載の可能性があります。');
   const racersByLane=race.racers||{};
-  const preview=race.preview||null,previewRacers=preview?.racers||{};
+  let preview=race.preview||null,previewRacers=preview?.racers||{};
+  const previewCountNow=Object.values(previewRacers).filter(p=>Number(p?.exhibition_time)>0||p?.start_timing!=null).length;
+  if(!preview||previewCountNow<4){
+   const fallback=await fetchPreviewRace(stadiumNo,raceNo);
+   if(fallback){
+    const fallbackRacers=Object.fromEntries((fallback.boats||[]).map(b=>[String(b.racer_boat_number),{
+     entry_number:b.racer_boat_number,course_number:b.racer_course_number,
+     exhibition_time:Number(b.racer_exhibition_time)>0?b.racer_exhibition_time:null,
+     start_timing:b.racer_start_timing,tilt_adjustment:b.racer_tilt_adjustment
+    }]));
+    preview={...(preview||{}),wind_speed:fallback.wind_speed??preview?.wind_speed,
+     wind_direction_number:fallback.wind_direction_number??preview?.wind_direction_number,
+     wave_height:fallback.wave_height??preview?.wave_height,
+     air_temperature:fallback.air_temperature??preview?.air_temperature,
+     water_temperature:fallback.water_temperature??preview?.water_temperature,
+     racers:fallbackRacers};
+    previewRacers=preview.racers;
+   }
+  }
   const rankMap={1:'A1',2:'A2',3:'B1',4:'B2'};
   const rows=[];
   for(let i=1;i<=6;i++){
    const r=racersByLane[String(i)]||Object.values(racersByLane).find(x=>Number(x.entry_number)===i)||{};
    const p=previewRacers[String(i)]||Object.values(previewRacers).find(x=>Number(x.entry_number)===i)||{};
    if(r.name)$('name'+i).value=r.name;
-   rows.push({lane:i,name:r.name||'未取得',rank:rankMap[r.rank_number]||'—',course:p.course_number,exhibition:p.exhibition_time,tilt:p.tilt_adjustment,propeller:p.propeller,parts:Array.isArray(p.parts)?p.parts:[],start:p.start_timing,national:r.national_win_rate,national2:r.national_top_2_percent,national3:r.national_top_3_percent,local:r.local_win_rate,local2:r.local_top_2_percent,local3:r.local_top_3_percent,motor:r.motor_number,motor2:r.motor_top_2_percent,motor3:r.motor_top_3_percent,boat:r.boat_number,boat2:r.boat_top_2_percent,boat3:r.boat_top_3_percent,flying:r.flying_count,late:r.late_count,registration:r.number});
+   rows.push({lane:i,name:r.name||'未取得',rank:rankMap[r.rank_number]||'—',course:p.course_number,exhibition:Number(p.exhibition_time)>0?p.exhibition_time:null,tilt:p.tilt_adjustment,propeller:p.propeller,parts:Array.isArray(p.parts)?p.parts:[],start:p.start_timing,national:r.national_win_rate,national2:r.national_top_2_percent,national3:r.national_top_3_percent,local:r.local_win_rate,local2:r.local_top_2_percent,local3:r.local_top_3_percent,motor:r.motor_number,motor2:r.motor_top_2_percent,motor3:r.motor_top_3_percent,boat:r.boat_number,boat2:r.boat_top_2_percent,boat3:r.boat_top_3_percent,flying:r.flying_count,late:r.late_count,registration:r.number});
   }
   lastRaceRows=rows;playerStatsCache={};
   if(preview){
