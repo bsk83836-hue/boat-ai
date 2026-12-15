@@ -748,7 +748,13 @@ async function autoCheckResults(){
      const predictedAttack=Number(snap.attackScenario?.lane)||null;
      const attackRank=predictedAttack?actual.indexOf(predictedAttack)+1:0;
      const predictedTop3=(snap.top3Boats||[]).slice(0,3);
+     const scenarioResults=(snap.scenarioSet||[]).map(sc=>{
+      const picks=(sc.top||[]).map(Number).slice(0,3);
+      const overlap=picks.filter(x=>actual.slice(0,3).includes(x)).length;
+      return {id:sc.id,name:sc.name,top:picks,winnerCaught:picks.includes(actual[0]),winnerRank:picks.indexOf(actual[0])>=0?picks.indexOf(actual[0])+1:null,top3Overlap:overlap};
+     });
      log.predictionReview={
+      scenarioResults,
       rankedTop3Hit:predictedTop3.length===3&&predictedTop3.every(x=>actual.slice(0,3).includes(x)),
       winnerInTop3:ranked.length?ranked.slice(0,3).includes(actual[0]):null,
       attackBoat:predictedAttack,
@@ -886,8 +892,10 @@ function renderPostRaceReview(log){
  const r=log.postRaceReview?.version>=4?log.postRaceReview:createPostRaceReview(log);
  if(!r)return '<div class="notice">【レビュー保留】実着順が3着までそろっていないため、課題を判定できません。結果データを再照合してください。</div>';
  const snap=log.predictionSnapshot||{},details=snap.rankedDetails||[];
+ const scenarioRows=(log.predictionReview?.scenarioResults||[]);
+ const scenarioReviewHtml=scenarioRows.length?'<h3>展開シナリオの事後検証</h3>'+scenarioRows.map(s=>'<div class="ticket" style="display:block"><b>'+apiEsc(s.name)+'</b><div class="muted">予測上位：'+s.top.join('-')+' ／ 実着3艇との重複 '+s.top3Overlap+'/3 ／ 実際の勝者 '+(s.winnerCaught?'捕捉':'未捕捉')+'</div></div>').join(''):'';
  const rankHtml=details.length?'<h3>予想時の艇別評価根拠</h3><div class="review-ranks">'+details.slice(0,6).map(x=>'<div class="ticket"><span>'+Number(x.lane)+'号艇 '+apiEsc(x.grade||'')+' · '+apiEsc(x.parts||'評価根拠未保存')+'</span><b>'+Number(x.points||0)+'/100</b></div>').join('')+'</div>':'';
- return '<div class="review-card"><div class="row"><b class="gold">AIレース後レビュー</b><span class="tag">'+apiEsc(r.evidenceLevel||'照合済み')+'</span></div><div class="review-grid"><div><small>AI評価1位</small><b>'+(r.predictedWinner?r.predictedWinner+'号艇':'順位保存なし')+'</b></div><div><small>実際の1着</small><b>'+Number(r.winner||0)+'号艇</b></div><div><small>1着艇のAI順位</small><b>'+(r.winnerRank?r.winnerRank+'位':'圏外')+'</b></div><div><small>上位3艇の重複</small><b>'+(r.top3Overlap==null?'—':r.top3Overlap+'/3')+'</b></div><div><small>買い目内の最大捕捉</small><b>'+Number(r.bestTicketOverlap||0)+'/3</b></div><div><small>AI評価1位の実着</small><b>'+(r.predictedWinnerFinish?r.predictedWinnerFinish+'着':'—')+'</b></div></div><h3>このレースで確認できた事実</h3><ul>'+((r.findings||[]).map(x=>'<li>'+apiEsc(x)+'</li>').join(''))+'</ul>'+rankHtml+'<h3>このレース固有の改善課題</h3>'+(r.exactTicket?'<div class="notice">今回の買い目は着順まで的中。失敗課題はありません。次は同じ判断が別レースでも再現するかを検証します。</div>':((r.hypotheses||[]).length?'<ul>'+r.hypotheses.map(x=>'<li>'+apiEsc(x)+'</li>').join('')+'</ul>':'<div class="notice">改善課題を特定できません。保存データを確認してください。</div>'))+'<p class="muted">事実（着順・保存済み予想・取得済み公開データ）と改善仮説を分けて表示しています。映像や未取得STを見たかのような断定はしません。</p></div>';
+ return '<div class="review-card"><div class="row"><b class="gold">AIレース後レビュー</b><span class="tag">'+apiEsc(r.evidenceLevel||'照合済み')+'</span></div><div class="review-grid"><div><small>AI評価1位</small><b>'+(r.predictedWinner?r.predictedWinner+'号艇':'順位保存なし')+'</b></div><div><small>実際の1着</small><b>'+Number(r.winner||0)+'号艇</b></div><div><small>1着艇のAI順位</small><b>'+(r.winnerRank?r.winnerRank+'位':'圏外')+'</b></div><div><small>上位3艇の重複</small><b>'+(r.top3Overlap==null?'—':r.top3Overlap+'/3')+'</b></div><div><small>買い目内の最大捕捉</small><b>'+Number(r.bestTicketOverlap||0)+'/3</b></div><div><small>AI評価1位の実着</small><b>'+(r.predictedWinnerFinish?r.predictedWinnerFinish+'着':'—')+'</b></div></div><h3>このレースで確認できた事実</h3><ul>'+((r.findings||[]).map(x=>'<li>'+apiEsc(x)+'</li>').join(''))+'</ul>'+scenarioReviewHtml+rankHtml+'<h3>このレース固有の改善課題</h3>'+(r.exactTicket?'<div class="notice">今回の買い目は着順まで的中。失敗課題はありません。次は同じ判断が別レースでも再現するかを検証します。</div>':((r.hypotheses||[]).length?'<ul>'+r.hypotheses.map(x=>'<li>'+apiEsc(x)+'</li>').join('')+'</ul>':'<div class="notice">改善課題を特定できません。保存データを確認してください。</div>'))+'<p class="muted">事実（着順・保存済み予想・取得済み公開データ）と改善仮説を分けて表示しています。映像や未取得STを見たかのような断定はしません。</p></div>';
 }
 function renderReviewDashboard(){
  const reviewed=logs.filter(x=>Array.isArray(x.actual)&&x.predictionSnapshot?.rankedBoats?.length);
@@ -897,8 +905,18 @@ function renderReviewDashboard(){
  reviewed.forEach(x=>(x.postRaceReview?.version>=4?x.postRaceReview:createPostRaceReview(x))?.tags?.forEach(t=>{if(tags[t]!=null)tags[t]++}));
  const rows=[['イン過大評価の可能性','inner_bias'],['勝者を評価上位に置けなかった','winner_outside_rank'],['勝者の評価順位が4位以下','winner_low_rank'],['AI評価1位が1着を逃した','top_pick_not_win'],['攻め候補が不発','attack_missed'],['上位3艇の重複が1艇以下','top3_low_overlap'],['買い目の着順順序が不一致','ticket_ordering'],['買い目の候補捕捉不足','ticket_coverage']];
  const patternHtml=rows.map(([label,key])=>'<div class="ticket"><span>'+label+'</span><b>'+tags[key]+'件</b></div>').join('');
+ const scenarioNames=['イン逃げ成立','センター攻め','差し・内残り','イン崩れ・外連動'];
+ const scenarioIds=['escape','center','sashi','upset'];
+ const scenarioStats=scenarioIds.map((id,i)=>{
+  const rows=reviewed.filter(x=>(x.predictionReview?.scenarioResults||[]).some(s=>s.id===id));
+  const samples=rows.length,wins=rows.filter(x=>(x.predictionReview.scenarioResults.find(s=>s.id===id)?.winnerCaught)).length;
+  const overlap=rows.reduce((sum,x)=>sum+(x.predictionReview.scenarioResults.find(s=>s.id===id)?.top3Overlap||0),0);
+  const exact=rows.filter(x=>(x.predictionReview.scenarioResults.find(s=>s.id===id)?.top3Overlap||0)===3).length;
+  return {id,name:scenarioNames[i],samples,wins,winRate:samples?Math.round(wins/samples*100):0,avgOverlap:samples?(overlap/samples).toFixed(2):'—',exact,exactRate:samples?Math.round(exact/samples*100):0};
+ });
+ const scenarioHtml='<div class="card" style="margin-top:12px;border-color:#80683a"><div class="row"><h3 style="margin:0;color:var(--gold2)">展開シナリオ別・実績比較</h3><span class="tag">OUTCOME TRACKER</span></div><p class="muted">各シナリオが予測した上位3艇を実着順と比較。勝者捕捉率＝実際の1着艇が予測上位3艇に入った割合。的中確率ではありません。</p>'+scenarioStats.map(s=>'<div class="ticket" style="display:block"><div class="row"><b>'+apiEsc(s.name)+'</b><span class="tag">'+s.samples+'レース</span></div><div class="review-grid"><div><small>勝者捕捉率</small><b>'+ (s.samples?s.winRate+'%':'—')+'</b></div><div><small>平均3着内重複</small><b>'+s.avgOverlap+'/3</b></div><div><small>3艇すべて捕捉</small><b>'+s.exact+(s.samples?'件 ('+s.exactRate+'%)':'件')+'</b></div><div><small>勝者捕捉数</small><b>'+s.wins+'/'+s.samples+'</b></div></div></div>').join('')+'<div class="notice">シナリオ別の結果が蓄積されるほど比較の信頼性が上がります。サンプルが少ない段階では優劣を断定せず、実績を見てから補正します。</div></div>';
  const enough=reviewed.length>=12;
- $('historyReviewDashboard').innerHTML='<div class="card review-dashboard"><div class="row"><h2 style="margin:0">AI分析・改善状況</h2><span class="tag">REVIEW v2</span></div><div class="review-grid"><div><small>詳細レビュー可能</small><b>'+reviewed.length+'件</b></div><div><small>勝者をAI順位内で捕捉</small><b>'+captured+'件</b></div><div><small>上位3艇が2艇以上重複</small><b>'+top3+'件</b></div><div><small>レビュー対象率</small><b>'+ (logs.filter(x=>Array.isArray(x.actual)).length?Math.round(reviewed.length/logs.filter(x=>Array.isArray(x.actual)).length*100):0)+'%</b></div></div><h3>繰り返し確認する改善テーマ</h3>'+patternHtml+'<div class="notice">'+(enough?'詳細レビューが12件以上あります。傾向を比較し、次の段階で条件別の補正を検証できます。':'詳細レビュー '+reviewed.length+'/12件。まだ自動補正を強めず、まず同じ失敗が繰り返されるか観察します。')+' 現時点ではレビュー件数を増やす段階で、改善効果が証明されたという意味ではありません。</div></div>';
+ $('historyReviewDashboard').innerHTML='<div class="card review-dashboard"><div class="row"><h2 style="margin:0">AI分析・改善状況</h2><span class="tag">REVIEW v3</span></div><div class="review-grid"><div><small>詳細レビュー可能</small><b>'+reviewed.length+'件</b></div><div><small>勝者をAI順位内で捕捉</small><b>'+captured+'件</b></div><div><small>上位3艇が2艇以上重複</small><b>'+top3+'件</b></div><div><small>レビュー対象率</small><b>'+ (logs.filter(x=>Array.isArray(x.actual)).length?Math.round(reviewed.length/logs.filter(x=>Array.isArray(x.actual)).length*100):0)+'%</b></div></div><h3>繰り返し確認する改善テーマ</h3>'+patternHtml+'<div class="notice">'+(enough?'詳細レビューが12件以上あります。傾向を比較し、次の段階で条件別の補正を検証できます。':'詳細レビュー '+reviewed.length+'/12件。まだ自動補正を強めず、まず同じ失敗が繰り返されるか観察します。')+' 現時点ではレビュー件数を増やす段階で、改善効果が証明されたという意味ではありません。</div></div>'+scenarioHtml;
 }
 function renderHistory(){
  const checked=logs.filter(x=>Array.isArray(x.actual)),hits10=checked.filter(x=>x.hit).length,hits5=checked.filter(x=>x.hitRecommended??((x.tickets||[]).slice(0,5).some(t=>t.join('-')===x.actual.join('-')))).length,rate10=checked.length?Math.round(hits10/checked.length*100):0,rate5=checked.length?Math.round(hits5/checked.length*100):0;
