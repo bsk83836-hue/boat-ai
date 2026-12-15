@@ -128,6 +128,41 @@ $('venueGrid').innerHTML=venues.map(v=>`<button class="venue" onclick="chooseVen
 const apiStadiumNumbers=Object.fromEntries(venues.map((v,i)=>[v,String(i+1)]));
 const apiWindNames={1:"北",2:"北北東",3:"北東",4:"東北東",5:"東",6:"東南東",7:"南東",8:"南南東",9:"南",10:"南南西",11:"南西",12:"西南西",13:"西",14:"西北西",15:"北西",16:"北北西",17:"無風"};
 function apiEsc(v){return String(v??"—").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))}
+function jstDateParts(){
+ const d=new Date(Date.now()+9*60*60*1000),ymd=d.toISOString().slice(0,10).replace(/-/g,'');
+ return {ymd,year:ymd.slice(0,4)};
+}
+async function fetchProgramFeed(){
+ const {ymd,year}=jstDateParts();
+ const urls=['https://boatraceopenapi.github.io/api/v1/today.json','https://boatraceopenapi.github.io/api/v1/'+year+'/'+ymd+'.json'];
+ const errors=[];
+ for(const url of urls){
+  try{
+   const res=await fetch(url,{cache:'no-store'});
+   if(!res.ok){errors.push('HTTP '+res.status);continue}
+   const data=await res.json();
+   if(!data?.programs?.stadiums)throw new Error('JSON形式が想定外');
+   return data;
+  }catch(e){errors.push(e?.message||'通信エラー')}
+ }
+ throw new Error('出走表APIに接続できません（'+errors.join(' / ')+'）');
+}
+async function fetchOddsFeed(){
+ const {ymd,year}=jstDateParts();
+ const urls=['https://lamrongol.github.io/BoatraceOdds/v3/'+year+'/'+ymd+'.json','https://lamrongol.github.io/BoatraceOdds/v3/today.json'];
+ const errors=[];
+ for(const url of urls){
+  try{
+   const res=await fetch(url,{cache:'no-store'});
+   if(!res.ok){errors.push('HTTP '+res.status);continue}
+   const data=await res.json();
+   const records=Array.isArray(data)?data:(Array.isArray(data?.odds)?data.odds:[]);
+   if(!records.length){errors.push('オッズデータ0件');continue}
+   return {records,date:ymd,source:url.includes('/today.json')?'当日データ':'日付指定データ'};
+  }catch(e){errors.push(e?.message||'通信エラー')}
+ }
+ throw new Error('オッズ配信元に接続できません（'+errors.join(' / ')+'）');
+}
 async function loadVenueCourseStats(stadiumNo){
  const cacheKey='boatVenueCourseStats_'+stadiumNo,now=Date.now();
  try{const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');if(cached&&now-cached.savedAt<6*60*60*1000){venueTrendCache[stadiumNo]=cached.stats;return cached.stats}}catch(_){}
@@ -146,9 +181,7 @@ async function loadRaceData(){
  const btn=$('loadApiBtn');btn.disabled=true;btn.textContent='取得中…';$('apiData').innerHTML='';
  $('apiStatus').textContent='公開データを取得しています…';
  try{
-  const res=await fetch('https://boatraceopenapi.github.io/api/v1/today.json',{cache:'no-store'});
-  if(!res.ok)throw new Error('データ取得エラー（HTTP '+res.status+'）');
-  const data=await res.json();
+  const data=await fetchProgramFeed();
   const stadiumNo=apiStadiumNumbers[$('aVenue').value],raceNo=String(parseInt($('aRace').value,10));
   const race=data?.programs?.stadiums?.[stadiumNo]?.races?.[raceNo];
   if(!race)throw new Error('選択した場・レースのデータがありません。未開催・未掲載の可能性があります。');
@@ -559,15 +592,8 @@ async function scanValueRaces(){
  btn.disabled=true;btn.textContent='AI評価とオッズを比較中…';
  out.innerHTML='<div class="api-status">全国の出走表とオッズを取得しています。</div>';
  try{
-  const [programRes,oddsRes]=await Promise.all([
-   fetch('https://boatraceopenapi.github.io/api/v1/today.json',{cache:'no-store'}),
-   fetch('https://lamrongol.github.io/BoatraceOdds/v3/today.json?refresh='+Date.now(),{cache:'no-store'})
-  ]);
-  if(!programRes.ok)throw new Error('出走表API HTTP '+programRes.status);
-  const programData=await programRes.json();
-  let oddsData=null;
-  if(oddsRes.ok){try{oddsData=await oddsRes.json()}catch(_){oddsData=null}}
-  const oddsRecords=Array.isArray(oddsData)?oddsData:(Array.isArray(oddsData?.odds)?oddsData.odds:[]);
+  const [programData,oddsFeed]=await Promise.all([fetchProgramFeed(),fetchOddsFeed()]);
+  const oddsRecords=oddsFeed.records;
   const n=v=>v==null||v===''?NaN:Number(v),candidates=[];
   const stadiums=programData?.programs?.stadiums||{};
   for(const [sid,stadium] of Object.entries(stadiums)){
@@ -679,14 +705,11 @@ async function loadRaceOdds(){
  const out=$('oddsData');if(!out)return;
  out.textContent='3連単オッズを取得中…';
  try{
-  // オッズ専用APIを使用。出走表・結果APIにはオッズが含まれない。
-  const url='https://lamrongol.github.io/BoatraceOdds/v3/today.json?refresh='+Date.now();
-  const res=await fetch(url,{cache:'no-store'});
-  if(!res.ok)throw new Error('オッズ配信元エラー（HTTP '+res.status+'）');
-  const data=await res.json();
+  // 日付指定URLを優先し、today.jsonは予備として使用する。
+  const feed=await fetchOddsFeed();
   const sid=Number(apiStadiumNumbers[$('aVenue').value]);
   const rn=Number.parseInt($('aRace').value,10);
-  const records=Array.isArray(data)?data:(Array.isArray(data?.odds)?data.odds:[]);
+  const records=feed.records;
   const record=records.find(x=>Number(x.stadium_number)===sid&&Number(x.number)===rn);
   if(!record)throw new Error('選択した場・レースのオッズが配信データにありません。配信は約30分間隔のため、締切前でも未反映の場合があります。');
   const odds=record.trifecta_odds;
@@ -697,7 +720,7 @@ async function loadRaceOdds(){
   rows.forEach(x=>{x.marketRank=marketRanks.get(x.ticket);x.gap=x.marketRank-x.aiRank;x.label=x.gap>=3?'AI評価先行・妙味候補':x.gap<=-3?'市場人気先行':'AIと市場が近い';});
   rows.sort((a,b)=>b.gap-a.gap||a.odds-b.odds);
   const now=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
-  out.innerHTML=rows.length?'<div class="notice">取得 '+now+' · オッズ専用配信元（約30分間隔で更新）。市場順位は取得できたAI候補内の比較です。妙味候補は期待値・的中確率を示すものではありません。</div><div class="muted" style="margin:8px 0">AI順位と市場順位の差が大きいほど、AI評価に対してオッズが高い候補です。</div>'+rows.map(x=>'<div class="ticket"><div><b>'+x.ticket+'</b><br><small>AI '+x.aiRank+'位 ／ 市場 '+x.marketRank+'位 · '+apiEsc(x.label)+'</small></div><div style="text-align:right"><strong>'+x.odds.toFixed(1)+'倍</strong><br><small>損益分岐 '+(100/x.odds).toFixed(1)+'%</small></div></div>').join(''):'対象買い目のオッズがありません。組み合わせ未配信、欠場艇、または配信データ不足の可能性があります。';
+  out.innerHTML=rows.length?'<div class="notice">取得 '+now+' · オッズ専用配信元（'+apiEsc(feed.source)+'／約30分間隔で更新）。市場順位は取得できたAI候補内の比較です。妙味候補は期待値・的中確率を示すものではありません。</div><div class="muted" style="margin:8px 0">AI順位と市場順位の差が大きいほど、AI評価に対してオッズが高い候補です。</div>'+rows.map(x=>'<div class="ticket"><div><b>'+x.ticket+'</b><br><small>AI '+x.aiRank+'位 ／ 市場 '+x.marketRank+'位 · '+apiEsc(x.label)+'</small></div><div style="text-align:right"><strong>'+x.odds.toFixed(1)+'倍</strong><br><small>損益分岐 '+(100/x.odds).toFixed(1)+'%</small></div></div>').join(''):'対象買い目のオッズがありません。組み合わせ未配信、欠場艇、または配信データ不足の可能性があります。';
  }catch(e){
   const sid=Number(apiStadiumNumbers[$('aVenue').value]);
   const rn=Number.parseInt($('aRace').value,10);
