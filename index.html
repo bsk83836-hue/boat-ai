@@ -653,7 +653,13 @@ async function loadRaceOdds(){
   rows.sort((a,b)=>b.gap-a.gap||a.odds-b.odds);
   const now=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
   out.innerHTML=rows.length?'<div class="notice">取得 '+now+' · オッズ専用配信元（約30分間隔で更新）。市場順位は取得できたAI候補内の比較です。妙味候補は期待値・的中確率を示すものではありません。</div><div class="muted" style="margin:8px 0">AI順位と市場順位の差が大きいほど、AI評価に対してオッズが高い候補です。</div>'+rows.map(x=>'<div class="ticket"><div><b>'+x.ticket+'</b><br><small>AI '+x.aiRank+'位 ／ 市場 '+x.marketRank+'位 · '+apiEsc(x.label)+'</small></div><div style="text-align:right"><strong>'+x.odds.toFixed(1)+'倍</strong><br><small>損益分岐 '+(100/x.odds).toFixed(1)+'%</small></div></div>').join(''):'対象買い目のオッズがありません。組み合わせ未配信、欠場艇、または配信データ不足の可能性があります。';
- }catch(e){out.textContent='オッズ未取得：'+(e.message||'通信エラー')+'。出走表・AI分析とは別の配信元のため、公式オッズを確認してください。'}
+ }catch(e){
+  const sid=Number(apiStadiumNumbers[$('aVenue').value]);
+  const rn=Number.parseInt($('aRace').value,10);
+  const ymd=new Date(Date.now()+9*60*60*1000).toISOString().slice(0,10).replace(/-/g,'');
+  const officialUrl='https://www.boatrace.jp/owpc/pc/race/odds3t?jcd='+sid+'&hd='+ymd+'&rno='+rn;
+  out.innerHTML='オッズ配信元から取得できませんでした。公式オッズはこちらから確認できます。<br><a class="btn secondary" style="display:inline-block;margin-top:8px" href="'+officialUrl+'" target="_blank" rel="noopener">公式3連単オッズを開く ↗</a><div class="api-status" style="margin-top:8px">公式サイトの表示時点のオッズを確認してください。取得できないオッズをAI評価には混ぜていません。</div>';
+ }
 }
 async function autoCheckResults(){
  const out=$('resultCheckStatus'),btn=document.querySelector('#history button[onclick="autoCheckResults()"]');
