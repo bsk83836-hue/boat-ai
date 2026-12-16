@@ -601,7 +601,7 @@ function generate(){
  if(strategy==='イン逃げ本線')score=score.map(x=>({...x,score:x.score+(x.lane===1?.8:0)}));
  if(strategy==='イン崩れ狙い')score=score.map(x=>({...x,score:x.score+(x.lane===1?-1.0:0)+(x.lane>=3?.45:0)}));
  if(strategy==='展開穴狙い')score=score.map(x=>({...x,score:x.score+(x.lane>=3?.45:0)}));
- if(strategy==='AI_AUTO'){const choice=chooseAIStrategy(score);strategy=choice.name;window.aiStrategyReason=choice.reason;window.aiStrategyAuto=true;}else{window.aiStrategyReason='手動で選択された狙い方です。';window.aiStrategyAuto=false;}
+ if(strategy==='AI_AUTO'){const choice=chooseAIStrategy(score);strategy=choice.name;window.aiStrategyReason=choice.reason;window.aiInnerAssessment=choice.risk;window.aiStrategyAuto=true;}else{window.aiStrategyReason='手動で選択された狙い方です。';window.aiInnerAssessment=null;window.aiStrategyAuto=false;}
  const learning=getAdaptiveLearning();
  if(learning.sample>=24){score=score.map(x=>{const n=learning.laneStarts[x.lane-1]||0,rate=learning.laneRates[x.lane-1],adjust=n>=12?Math.max(-0.10,Math.min(0.10,(rate-1/6)*0.75)):0;return adjust?{...x,score:x.score+adjust,parts:(x.parts?x.parts+' / ':'')+'艇番履歴補正 '+(adjust>=0?'+':'')+adjust.toFixed(2)+'（'+n+'走）'}:x;});}
  if(learning.courseStarts.some(n=>n>=18)){score=score.map(x=>{const course=Number(lastRaceRows.find(r=>r.lane===x.lane)?.course)||x.lane,n=learning.courseStarts[course-1]||0,rate=learning.courseTop3Rates[course-1]||0.5,adjust=n>=18?Math.max(-0.14,Math.min(0.14,(rate-0.5)*0.45)):0;return adjust?{...x,score:x.score+adjust,parts:(x.parts?x.parts+' / ':'')+'進入コース履歴補正 '+(adjust>=0?'+':'')+adjust.toFixed(2)+'（'+course+'コース '+n+'走・3着内 '+Math.round(rate*100)+'%）'}:x;});}
@@ -612,7 +612,10 @@ function generate(){
  const courseOf=lane=>Number(lastRaceRows.find(r=>r.lane===lane)?.course)||lane;
  const scoreByLane=Object.fromEntries(score.map(x=>[x.lane,x.score]));
  // 4つの展開仮説を独立評価。確率ではなく、同一データ内での相対スコア。
- const innerAssessment=evaluateInnerRisk(score);
+ const freshInnerAssessment=evaluateInnerRisk(score);
+ const forcedInnerAssessment=window.aiInnerAssessment;
+ const innerAssessment=forcedInnerAssessment?{...freshInnerAssessment,upsetRisk:Math.max(freshInnerAssessment.upsetRisk,forcedInnerAssessment.upsetRisk),innerConfidence:Math.min(freshInnerAssessment.innerConfidence,forcedInnerAssessment.innerConfidence),mode:forcedInnerAssessment.mode,scenarioId:forcedInnerAssessment.scenarioId,factors:[...new Set([...freshInnerAssessment.factors,...forcedInnerAssessment.factors])]}:freshInnerAssessment;
+ window.aiInnerAssessment=null;
  const scenarioDefs=[
   {id:'escape',name:'イン逃げ成立',desc:'インの優位性が確認できる場合に逃げ・内残りを重視',adjust:c=>c===1?0.35:c===2?0.10:0},
   {id:'center',name:'センター攻め',desc:'3・4コースの仕掛けと攻め後の連動を重視',adjust:c=>c===1?-0.35:(c===3||c===4)?0.58:c===5?0.08:0},
