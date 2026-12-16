@@ -147,21 +147,41 @@ async function fetchProgramFeed(){
  }
  throw new Error('出走表APIに接続できません（'+errors.join(' / ')+'）');
 }
+function normalizeOddsRecords(data){
+ const records=[];
+ const add=(sid,rn,race)=>{
+  const odds=race?.odds?.trifecta||race?.trifecta_odds||race?.odds?.trifecta_odds;
+  if(odds)records.push({stadium_number:Number(race?.stadium_number??sid),number:Number(race?.race_number??race?.number??rn),trifecta_odds:odds});
+ };
+ if(Array.isArray(data))return data.map(x=>({...x,number:x?.number??x?.race_number,trifecta_odds:x?.trifecta_odds??x?.odds?.trifecta}));
+ if(Array.isArray(data?.odds))return normalizeOddsRecords(data.odds);
+ const stadiums=data?.programs?.stadiums||data?.stadiums;
+ if(stadiums&&typeof stadiums==='object'){
+  for(const [sid,stadium] of Object.entries(stadiums)){
+   for(const [rn,race] of Object.entries(stadium?.races||{}))add(sid,rn,race);
+  }
+ }
+ return records;
+}
 async function fetchOddsFeed(){
  const {ymd,year}=jstDateParts();
- const urls=['https://lamrongol.github.io/BoatraceOdds/v3/'+year+'/'+ymd+'.json','https://lamrongol.github.io/BoatraceOdds/v3/today.json'];
+ const urls=[
+  'https://lamrongol.github.io/BoatraceOdds/v3/'+year+'/'+ymd+'.json',
+  'https://lamrongol.github.io/BoatraceOdds/v3/today.json',
+  'https://turnmark.github.io/api/v1/'+year+'/'+ymd+'.json'
+ ];
  const errors=[];
  for(const url of urls){
   try{
    const res=await fetch(url,{cache:'no-store'});
-   if(!res.ok){errors.push('HTTP '+res.status);continue}
+   if(!res.ok){errors.push(new URL(url).hostname+' HTTP '+res.status);continue}
    const data=await res.json();
-   const records=Array.isArray(data)?data:(Array.isArray(data?.odds)?data.odds:[]);
-   if(!records.length){errors.push('オッズデータ0件');continue}
-   return {records,date:ymd,source:url.includes('/today.json')?'当日データ':'日付指定データ'};
-  }catch(e){errors.push(e?.message||'通信エラー')}
+   const records=normalizeOddsRecords(data);
+   if(!records.length){errors.push(new URL(url).hostname+' データ形式不一致またはオッズ0件');continue}
+   return {records,date:ymd,source:url.includes('turnmark.github.io')?'Turnmark':'オッズ配信'};
+  }catch(e){errors.push((new URL(url)).hostname+' '+(e?.message||'通信エラー'))}
  }
- throw new Error('オッズ配信元に接続できません（'+errors.join(' / ')+'）');
+ throw new Error('オッズ配信を取得できません：'+errors.join(' / '));
 }
 async function fetchPreviewRace(stadiumNo,raceNo){
  const {ymd,year}=jstDateParts();
@@ -625,8 +645,13 @@ async function scanValueRaces(){
  btn.disabled=true;btn.textContent='AI評価とオッズを比較中…';
  out.innerHTML='<div class="api-status">全国の出走表とオッズを取得しています。</div>';
  try{
-  const [programData,oddsFeed]=await Promise.all([fetchProgramFeed(),fetchOddsFeed()]);
-  const oddsRecords=oddsFeed.records;
+  const programData=await fetchProgramFeed();
+  let oddsRecords=[];
+  try{oddsRecords=(await fetchOddsFeed()).records||[]}catch(oddsError){
+   // 出走表側にオッズが同梱される配信形式にも対応
+   oddsRecords=normalizeOddsRecords(programData);
+   if(!oddsRecords.length)throw oddsError;
+  }
   const n=v=>v==null||v===''?NaN:Number(v),candidates=[];
   const stadiums=programData?.programs?.stadiums||{};
   for(const [sid,stadium] of Object.entries(stadiums)){
@@ -650,7 +675,7 @@ async function scanValueRaces(){
      combos.push({ticket:[a.lane,b.lane,c.lane].join('-'),aiScore:a.score*3+b.score*2+c.score});
     }
     combos.sort((a,b)=>b.aiScore-a.aiScore);
-    const record=oddsRecords.find(x=>Number(x.stadium_number)===Number(sid)&&Number(x.number)===Number(rn));
+    const record=oddsRecords.find(x=>Number(x.stadium_number)===Number(sid)&&Number(x.number??x.race_number)===Number(rn));
     const odds=record?.trifecta_odds;
     if(!odds)continue;
     const priced=combos.map((x,i)=>({...x,aiRank:i+1,odds:n(odds?.[String(x.ticket[0])]?.[String(x.ticket[1])]?.[String(x.ticket[2])])})).filter(x=>Number.isFinite(x.odds)&&x.odds>0);
