@@ -639,7 +639,8 @@ function generate(){
  const primaryOrder=scenarioSet[0]?.order||sorted;
  const baseFirst=primaryOrder.slice(0,4).map(x=>x.lane),baseSecond=primaryOrder.slice(0,5).map(x=>x.lane),baseThird=primaryOrder.map(x=>x.lane),combos=[];
  for(const a of baseFirst)for(const b of baseSecond)for(const c of baseThird)if(a!==b&&a!==c&&b!==c)combos.push([a,b,c]);
- const comboStrength=t=>scoreByLane[t[0]]*0.52+scoreByLane[t[1]]*0.30+scoreByLane[t[2]]*0.18;
+ const primaryScoreByLane=Object.fromEntries(primaryOrder.map(x=>[x.lane,x.scenarioScore??x.score]));
+ const comboStrength=t=>primaryScoreByLane[t[0]]*0.52+primaryScoreByLane[t[1]]*0.30+primaryScoreByLane[t[2]]*0.18;
  combos.sort((x,y)=>comboStrength(y)-comboStrength(x)||x[0]-y[0]||x[1]-y[1]||x[2]-y[2]);
  // 本線4点＋上位展開仮説から各2点ずつ。重複を除き、最大10点に分散。
  const diversified=[],addTicket=t=>{if(diversified.length<10&&!diversified.some(x=>x.join('-')===t.join('-')))diversified.push(t.slice())};
