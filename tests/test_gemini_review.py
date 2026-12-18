@@ -84,11 +84,19 @@ class GeminiReviewTests(unittest.TestCase):
         facts = build_fact_index(self.race)
         valid, reason = _validate_review(review, set(facts), facts)
         self.assertFalse(valid)
-        self.assertIn("2.10", reason)
+        self.assertIn("2.1", reason)
 
     def test_validation_accepts_numeric_claim_from_cited_fact(self):
         review = self._review()
         review["evidence"][0]["statement"] = "展示STはF.04である"
+        facts = build_fact_index(self.race)
+        valid, reason = _validate_review(review, set(facts), facts)
+        self.assertTrue(valid, reason)
+
+    def test_validation_normalizes_trailing_zeroes(self):
+        review = self._review()
+        review["evidence"][0]["statement"] = "全国勝率は6.20である"
+        review["evidence"][0]["fact_ids"] = ["L1.national_win_rate"]
         facts = build_fact_index(self.race)
         valid, reason = _validate_review(review, set(facts), facts)
         self.assertTrue(valid, reason)
