@@ -101,6 +101,22 @@ class GeminiReviewTests(unittest.TestCase):
         valid, reason = _validate_review(review, set(facts), facts)
         self.assertTrue(valid, reason)
 
+    def test_validation_accepts_one_decimal_rounding(self):
+        review = self._review()
+        review["evidence"][0]["statement"] = "全国勝率は6.2である"
+        review["evidence"][0]["fact_ids"] = ["L1.national_win_rate"]
+        facts = build_fact_index(self.race)
+        valid, reason = _validate_review(review, set(facts), facts)
+        self.assertTrue(valid, reason)
+
+    def test_validation_still_rejects_unrelated_rounded_number(self):
+        review = self._review()
+        review["evidence"][0]["statement"] = "全国勝率は6.3である"
+        review["evidence"][0]["fact_ids"] = ["L1.national_win_rate"]
+        facts = build_fact_index(self.race)
+        valid, reason = _validate_review(review, set(facts), facts)
+        self.assertFalse(valid)
+
     def test_validation_accepts_known_fact_ids(self):
         valid, reason = _validate_review(self._review(), set(build_fact_index(self.race)))
         self.assertTrue(valid, reason)
