@@ -104,6 +104,38 @@ class FetchersOddsTests(unittest.TestCase):
         self.assertEqual(len(fetches), 3)
 
     @patch("scripts.fetchers.fetch_json")
+    def test_embedded_program_trifecta_odds_are_used_when_separate_feed_is_empty(self, fetch_json):
+        program = {
+            "programs": {
+                "stadiums": {
+                    "01": {
+                        "races": {
+                            "1": {
+                                "racers": {"1": {"name": "選手A"}},
+                                "odds": {"trifecta": {"1": {"2": {"3": 12.5}}}},
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        payloads = {
+            "entries": program,
+            "preview": {"previews": []},
+            "odds": [],
+        }
+
+        def fake_fetch(url, source, timeout=15):
+            return FetchResult(source, url, "2026-12-18T00:00:00+00:00", True, 200, data=payloads[source])
+
+        fetch_json.side_effect = fake_fetch
+        bundles, _ = load_and_match_races("20261218")
+
+        self.assertEqual(len(bundles), 1)
+        self.assertEqual(bundles[0].trifecta_odds, {"1": {"2": {"3": 12.5}}})
+        self.assertEqual(bundles[0].sources_used, ["entries", "odds"])
+
+    @patch("scripts.fetchers.fetch_json")
     def test_missing_odds_remain_none_and_are_not_marked_as_used(self, fetch_json):
         program = {
             "stadiums": {
