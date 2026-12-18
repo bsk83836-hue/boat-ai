@@ -1,0 +1,55 @@
+name: BOAT AI dry-run
+
+on:
+  workflow_dispatch:
+    inputs:
+      date_jst:
+        description: "対象日 YYYYMMDD（空欄なら日本時間の今日）"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate secrets without printing them
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os, sys
+          missing = [k for k in ("OPENAI_API_KEY", "GEMINI_API_KEY") if not os.getenv(k)]
+          if missing:
+              print("Missing required repository secrets: " + ", ".join(missing))
+              sys.exit(1)
+          print("Both required API secrets are present. Values are not displayed.")
+          PY
+
+      - name: Run read-only feed dry-run
+        env:
+          DATE_JST: ${{ inputs.date_jst }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python scripts/build_analysis.py --dry-run --date "${DATE_JST}"
+
+      - name: Upload dry-run report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boat-ai-dry-run-report
+          path: artifacts/dry-run-report.json
+          if-no-files-found: warn
+          retention-days: 7
