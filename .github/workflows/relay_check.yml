@@ -41,6 +41,8 @@ jobs:
       - name: Run read-only feed dry-run
         env:
           DATE_JST: ${{ inputs.date_jst }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python scripts/build_analysis.py --dry-run --date "${DATE_JST}"
 
       - name: Upload dry-run report
