@@ -97,7 +97,7 @@ class FetchersOddsTests(unittest.TestCase):
         self.assertEqual(bundles[0].race_id, "20261218-01-01")
         self.assertEqual(bundles[0].entries, {"1": {"name": "選手A"}})
         self.assertEqual(bundles[0].preview["weather"], "晴")
-        self.assertEqual(bundles[0].trifecta_odds, [{"combination": "1-2-3", "odds": 12.5}])
+        self.assertEqual(bundles[0].trifecta_odds, {"1": {"2": {"3": 12.5}}})
         self.assertEqual(bundles[0].sources_used, ["entries", "preview", "odds"])
         self.assertEqual([call.args[1] for call in fetch_json.call_args_list], ["entries", "preview", "odds"])
         self.assertTrue(all("/2026/20261218.json" in call.args[0] for call in fetch_json.call_args_list))
