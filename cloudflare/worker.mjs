@@ -256,7 +256,36 @@ async function handleReview(request, env, origin, expectedHost) {
       if (![500, 502, 503, 504].includes(response.status) || attempt === 2) break;
       await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
     }
-    if (!response.ok) return jsonResponse({ error: "Gemini provider returned HTTP " + response.status }, 502, origin);
+    if (!response.ok) {
+      let providerStatus = "UNKNOWN";
+      let providerMessage = "";
+      try {
+        const providerBody = await response.clone().json();
+        providerStatus = String(providerBody?.error?.status || providerBody?.error?.code || "UNKNOWN").slice(0, 40);
+        providerMessage = String(providerBody?.error?.message || "").replace(/[\\r\\n\\t]+/g, " ").slice(0, 240);
+      } catch { /* Provider returned a non-JSON error body. */ }
+      const diagnosticId = crypto.randomUUID();
+      console.error(JSON.stringify({
+        event: "gemini_provider_error",
+        diagnosticId,
+        httpStatus: response.status,
+        providerStatus,
+        providerMessage,
+        model,
+        attempts: 3
+      }));
+      return jsonResponse({
+        error: "Gemini provider returned HTTP " + response.status,
+        diagnostic: {
+          id: diagnosticId,
+          httpStatus: response.status,
+          providerStatus,
+          providerMessage,
+          model,
+          attempts: 3
+        }
+      }, 502, origin);
+    }
     const result = await response.json();
     const text = result.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("\n") || "";
     let review;
