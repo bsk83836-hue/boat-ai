@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from decimal import Decimal, InvalidOperation
 import socket
 import time
 import urllib.error
@@ -155,10 +156,13 @@ def build_review_prompt(race: dict[str, Any], boat_prediction: dict[str, Any]) -
 
 def _decimal_tokens(value: Any) -> set[str]:
     """Extract decimal values for deterministic cross-checking against cited facts."""
-    return {
-        token.lstrip("0") if token.startswith("0.") else token
-        for token in re.findall(r"(?<![A-Za-z])(?:\d+\.\d+|\.\d+)", str(value))
-    }
+    normalized = set()
+    for token in re.findall(r"(?<![A-Za-z])(?:\d+\.\d+|\.\d+)", str(value)):
+        try:
+            normalized.add(format(Decimal(token).normalize(), "f"))
+        except InvalidOperation:
+            continue
+    return normalized
 
 
 def _validate_claim_numbers(
@@ -249,7 +253,7 @@ def review_race(
             "responseMimeType": "application/json",
             "responseJsonSchema": REVIEW_SCHEMA,
             "temperature": 0.2,
-            "maxOutputTokens": 1400,
+            "maxOutputTokens": 1800,
         },
     }
     request = urllib.request.Request(
