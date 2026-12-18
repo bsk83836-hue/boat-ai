@@ -7,6 +7,8 @@ from unittest.mock import patch
 
 from scripts.gemini_review import (
     DEFAULT_MODEL,
+    REVIEW_SCHEMA,
+    _validate_review,
     build_review_prompt,
     review_race,
 )
@@ -26,6 +28,20 @@ class GeminiReviewTests(unittest.TestCase):
         self.prediction = {"strategy": "イン崩れ警戒", "picks": ["2-3-4"]}
 
     @staticmethod
+    def _review():
+        return {
+            "agreement": "partial",
+            "race_shape": "イン崩れ警戒",
+            "inside_risk": "high",
+            "top_threats": ["2号艇 選手A：入力データの勝率を確認"],
+            "winning_paths": ["2コース差し：スタート優位が維持された場合"],
+            "evidence": ["2号艇の全国勝率6.2"],
+            "missing_data": ["展示タイム"],
+            "confidence": "medium",
+            "critique": "追加情報を確認する必要がある。",
+        }
+
+    @staticmethod
     def _response(payload):
         class FakeResponse:
             def __enter__(self):
@@ -39,12 +55,7 @@ class GeminiReviewTests(unittest.TestCase):
     def _success_payload(self):
         return {
             "candidates": [{
-                "content": {"parts": [{"text": json.dumps({
-                    "race_shape": "混戦",
-                    "inside_risk": "medium",
-                    "evidence": ["風速4m"],
-                    "missing_data": ["展示タイム"],
-                }, ensure_ascii=False)}]}
+                "content": {"parts": [{"text": json.dumps(self._review(), ensure_ascii=False)}]}
             }]
         }
 
@@ -53,7 +64,16 @@ class GeminiReviewTests(unittest.TestCase):
         self.assertIn('"course":2', prompt)
         self.assertIn("イン崩れ警戒", prompt)
         self.assertNotIn("must_not_send", prompt)
-        self.assertIn("オッズは入力されていない", prompt)
+        self.assertIn("具体的な枠・進入", prompt)
+
+    def test_review_schema_is_stable(self):
+        self.assertEqual(len(REVIEW_SCHEMA["required"]), 9)
+        self.assertIn("inside_risk", REVIEW_SCHEMA["properties"])
+
+    def test_review_validation_rejects_missing_fields(self):
+        valid, reason = _validate_review({"agreement": "agree"})
+        self.assertFalse(valid)
+        self.assertIn("missing fields", reason)
 
     def test_missing_key_skips_without_network(self):
         with patch.dict("os.environ", {}, clear=True):
@@ -66,11 +86,13 @@ class GeminiReviewTests(unittest.TestCase):
         result = review_race(self.race, self.prediction, api_key="test-key")
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["model"], DEFAULT_MODEL)
-        self.assertEqual(result["review"]["race_shape"], "混戦")
+        self.assertEqual(result["review"]["race_shape"], "イン崩れ警戒")
         self.assertEqual(result["attempts"], 1)
         request = urlopen.call_args.args[0]
         self.assertEqual(request.get_header("X-goog-api-key"), "test-key")
         self.assertNotIn("test-key", request.data.decode("utf-8"))
+        body = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(body["generationConfig"]["responseJsonSchema"], REVIEW_SCHEMA)
 
     @patch("scripts.gemini_review.time.sleep")
     @patch("scripts.gemini_review.urllib.request.urlopen")
@@ -107,5 +129,5 @@ class GeminiReviewTests(unittest.TestCase):
         self.assertEqual(result["attempts"], 1)
 
 
-if __name__ == "__main__":
+if ( __name__ == "__main__" ):
     unittest.main()
