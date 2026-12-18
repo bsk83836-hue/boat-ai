@@ -17,7 +17,7 @@ const prediction = { engine: "experimental_relative_rank_v1", inside_risk: "high
 
 function validReview() {
   return {
-    agreement: "partial", race_shape: "イン崩れ警戒", inside_risk: "high",
+    agreement: "partial", race_shape: "イン崩れ警戒", independent_tickets: [{ first: "5", second: "1", third: "2", rationale: "5コースの展示タイム6.54を根拠に検討", fact_ids: ["L5.actual_course", "L5.exhibition_time"] }], inside_risk: "high",
     top_threats: [{ analysis: "選手Aの全国勝率は6.4", fact_ids: ["L1.name", "L1.national_win_rate"] }],
     winning_paths: [{ path: "5コースからの攻め", condition: "展示タイム6.54を根拠に検討", fact_ids: ["L5.actual_course", "L5.exhibition_time"] }],
     evidence: [{ statement: "1号艇の展示STは.13", fact_ids: ["L1.exhibition_start"] }],
@@ -43,6 +43,18 @@ test("fact index preserves source values and actual course", () => {
 test("validates known fact IDs and one-decimal rounding", () => {
   const facts = buildFactIndex(race);
   assert.equal(validateReview(validReview(), facts), null);
+});
+
+test("accepts independent trifecta candidates with distinct lanes and grounded facts", () => {
+  const facts = buildFactIndex(race);
+  assert.equal(validateReview(validReview(), facts), null);
+});
+
+test("rejects duplicate lanes or unsupported independent ticket claims", () => {
+  const facts = buildFactIndex(race);
+  const review = validReview();
+  review.independent_tickets[0].third = "5";
+  assert.match(validateReview(review, facts), /Invalid trifecta ticket/);
 });
 
 test("rejects unknown fact IDs", () => {
