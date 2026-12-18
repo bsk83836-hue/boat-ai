@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFactIndex, sanitizeRequest, validateReview } from "../cloudflare/worker.mjs";
+import worker, { buildFactIndex, sanitizeRequest, validateReview } from "../cloudflare/worker.mjs";
 
 const race = {
   race_id: "20261218-03-01",
@@ -64,4 +64,37 @@ test("rejects review missing required factual sections", () => {
   const review = validReview();
   delete review.evidence;
   assert.match(validateReview(review, facts), /Invalid review section/);
+});
+
+
+test("health route is status-only and origin-restricted", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/health", {
+    headers: { Origin: "https://bsk83836-hue.github.io" }
+  }), { ALLOWED_ORIGIN: "https://bsk83836-hue.github.io" });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "ok", service: "boat-ai-gemini-review" });
+});
+
+test("rejects an unapproved origin", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/health", {
+    headers: { Origin: "https://evil.example" }
+  }), { ALLOWED_ORIGIN: "https://bsk83836-hue.github.io" });
+  assert.equal(response.status, 403);
+});
+
+test("preflight allows only the configured PWA origin", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/review", {
+    method: "OPTIONS", headers: { Origin: "https://bsk83836-hue.github.io" }
+  }), { ALLOWED_ORIGIN: "https://bsk83836-hue.github.io" });
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), "https://bsk83836-hue.github.io");
+});
+
+test("review endpoint fails closed when secrets or rate limiter are missing", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/review", {
+    method: "POST",
+    headers: { Origin: "https://bsk83836-hue.github.io", "Content-Type": "application/json" },
+    body: JSON.stringify({ race, prediction, turnstileToken: "test" })
+  }), { ALLOWED_ORIGIN: "https://bsk83836-hue.github.io" });
+  assert.equal(response.status, 503);
 });
