@@ -234,23 +234,28 @@ async function handleReview(request, env, origin, expectedHost) {
     const { race, prediction } = sanitizeRequest(body);
     const facts = buildFactIndex(race);
     const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-    const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
-      {
+    const geminiUrl = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+    const geminiBody = JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: buildPrompt(race, prediction, facts) }] }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseJsonSchema: GEMINI_SCHEMA,
+        temperature: 0.2,
+        maxOutputTokens: 1800
+      }
+    });
+    let response;
+    // Retry only transient provider failures; never retry auth, validation, or quota errors.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      response = await fetch(geminiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: buildPrompt(race, prediction, facts) }] }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            responseJsonSchema: GEMINI_SCHEMA,
-            temperature: 0.2,
-            maxOutputTokens: 1800
-          }
-        }),
+        body: geminiBody,
         signal: AbortSignal.timeout(20000)
-      }
-    );
+      });
+      if (![500, 502, 503, 504].includes(response.status) || attempt === 2) break;
+      await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
+    }
     if (!response.ok) return jsonResponse({ error: "Gemini provider returned HTTP " + response.status }, 502, origin);
     const result = await response.json();
     const text = result.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("\n") || "";
