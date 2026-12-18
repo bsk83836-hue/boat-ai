@@ -4,7 +4,7 @@ compatibility_date = "2026-12-18"
 workers_dev = true
 
 [vars]
-ALLOWED_ORIGIN = "https://bsk83836-hue.github.io"
+ALLOWED_ORIGINS = "https://bsk83836-hue.github.io,https://feat-dry-run-pipeline.boat-ai-preview.pages.dev"
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 [[ratelimits]]
