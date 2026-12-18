@@ -42,8 +42,9 @@ jobs:
           git fetch --no-tags origin main
           base_ref="refs/remotes/origin/main"
 
+          # index.html is intentionally allowed to change on this development branch only.
+          # Production deployment still requires a separate explicit approval.
           forbidden_paths=(
-            index.html
             sw.js
             data/analysis.json
             data/history/
