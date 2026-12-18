@@ -60,6 +60,7 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
 
 .raceviz{margin-top:14px;border:1px solid #55452a;border-radius:13px;background:#10100f;padding:12px}.raceviz-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px}.raceviz-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:10px 0}.raceviz-tabs button{border:1px solid #51432a;background:#171717;color:#cfc5b2;border-radius:8px;padding:8px 3px;font-size:10px}.raceviz-tabs button.active{background:#342817;border-color:#c9a45c;color:#f0d99d}.raceviz-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.raceviz-stage{background:#171717;border:1px solid #302a1e;border-radius:10px;padding:8px;min-width:0}.raceviz-stage b{font-size:11px;color:#f0d99d}.raceviz-stage svg{width:100%;height:auto;display:block;margin-top:5px}.raceviz-note{font-size:10px;color:#aaa397;line-height:1.6;margin-top:9px}@media(max-width:380px){.raceviz-grid{grid-template-columns:1fr}.raceviz-tabs button{font-size:9px}}
 </style>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
 <header><div><div class="brand">BOAT AI</div><div class="sub">HIGH ODDS ANALYSIS</div></div><div class="pill">PERSONAL EDITION</div></header>
@@ -99,6 +100,7 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
   <div class="section"><label>狙い方</label><select id="strategy"><option value="AI_AUTO">AIにおまかせ（自動判定）</option><option>イン逃げ本線</option><option>イン崩れ狙い</option><option>センター攻め狙い</option><option>差し・展開狙い</option><option>波乱狙い</option><option>万舟狙い</option><option>展開穴狙い</option><option>外枠の台頭</option></select></div>
   <button class="btn" onclick="generate()">◇　簡易分析して買い目候補を作る</button>
   <div id="scenarioPrediction" class="section"></div>
+  <div id="geminiReviewPanel" class="section"></div>
   <div id="prediction" class="section"></div>
 </section>
 
@@ -247,7 +249,7 @@ async function loadRaceData(){
    const r=racersByLane[String(i)]||Object.values(racersByLane).find(x=>Number(x.entry_number)===i)||{};
    const p=previewRacers[String(i)]||Object.values(previewRacers).find(x=>Number(x.entry_number)===i)||{};
    if(r.name)$('name'+i).value=r.name;
-   rows.push({lane:i,name:r.name||'未取得',rank:rankMap[r.rank_number]||'—',course:p.course_number,exhibition:Number(p.exhibition_time)>0?p.exhibition_time:null,tilt:p.tilt_adjustment,propeller:p.propeller,parts:Array.isArray(p.parts)?p.parts:[],start:p.start_timing,national:r.national_win_rate,national2:r.national_top_2_percent,national3:r.national_top_3_percent,local:r.local_win_rate,local2:r.local_top_2_percent,local3:r.local_top_3_percent,motor:r.motor_number,motor2:r.motor_top_2_percent,motor3:r.motor_top_3_percent,boat:r.boat_number,boat2:r.boat_top_2_percent,boat3:r.boat_top_3_percent,flying:r.flying_count,late:r.late_count,registration:r.number});
+   rows.push({lane:i,name:r.name||'未取得',rank:rankMap[r.rank_number]||'—',course:p.course_number,exhibition:Number(p.exhibition_time)>0?p.exhibition_time:null,tilt:p.tilt_adjustment,propeller:p.propeller,parts:Array.isArray(p.parts)?p.parts:[],start:p.start_timing,national:r.national_win_rate,national2:r.national_top_2_percent,national3:r.national_top_3_percent,local:r.local_win_rate,local2:r.local_top_2_percent,local3:r.local_top_3_percent,motor:r.motor_number,motor2:r.motor_top_2_percent,motor3:r.motor_top_3_percent,boat:r.boat_number,boat2:r.boat_top_2_percent,boat3:r.boat_top_3_percent,flying:r.flying_count,late:r.late_count,registration:r.number,averageStart:r.average_start_timing});
   }
   lastRaceRows=rows;playerStatsCache={};
   if(preview){
@@ -569,6 +571,54 @@ function getAdaptiveLearning(){
  const courseWinRates=courseWins.map((w,i)=>(w+2)/(courseStarts[i]+12));
  return {sample:rows.length,laneWins,laneStarts,laneRates,courseWins,courseTop3,courseStarts,courseTop3Rates,courseWinRates,strategyStats,attackStarts,attackTop3,attackRates:attackTop3.map((w,i)=>attackStarts[i]?w/attackStarts[i]:0)};
 }
+
+const GEMINI_REVIEW_URL='https://boat-ai-gemini.bsk83836.workers.dev/review';
+const TURNSTILE_SITE_KEY='0x4AAAAAAG2CKdWVnM9ij6qM';
+let geminiReviewPayload=null,geminiTurnstileWidget=null,geminiReviewBusy=false;
+function prepareGeminiReview(ctx){
+ const entries={},racers={};
+ for(const row of lastRaceRows){
+  const lane=String(row.lane);
+  entries[lane]={entry_number:row.lane,name:row.name,rank_number_source:row.rank,national_win_rate:row.national,national_top_2_percent:row.national2,local_win_rate:row.local,motor_top_2_percent:row.motor2,average_start_timing:row.averageStart,flying_count_source:row.flying,late_count_source:row.late};
+  racers[lane]={course_number:row.course,start_timing_source:row.start,exhibition_time_source:row.exhibition};
+ }
+ const preview={wind_speed_source:$('windSpeed').value||null,wind_direction_number_source:$('wind').value||null,wave_height_source:$('wave').value||null,racers};
+ const ranking=ctx.score.slice().sort((a,b)=>b.score-a.score).map(x=>({lane:x.lane,name:lastRaceRows.find(r=>r.lane===x.lane)?.name||String(x.lane),course:Number(lastRaceRows.find(r=>r.lane===x.lane)?.course)||null,score:Number(x.score.toFixed(3)),grade:x.grade,parts:x.parts}));
+ const raceId=String(ctx.venue)+'_'+String(ctx.race)+'_'+new Date().toISOString().slice(0,10);
+ geminiReviewPayload={race:{race_id:raceId,date_jst:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}),stadium_code:apiStadiumNumbers[ctx.venue]||null,race_no:Number.parseInt(ctx.race,10)||null,entries,preview},prediction:{engine:'BOAT_AI_PWA_rule_based',race_id:raceId,ranking,inside_risk:String(ctx.innerAssessment?.upsetRisk??'unknown'),inside_risk_evidence:Array.isArray(ctx.innerAssessment?.factors)?ctx.innerAssessment.factors:[],course_mapping:lastRaceRows.map(r=>({lane:r.lane,actual_course:Number(r.course)||null})),weather:{wind_speed:Number($('windSpeed').value)||null,wind_direction:$('wind').value||null,wave_height:Number($('wave').value)||null},limitations:['ルールベース評価の独立レビュー用','スコアは的中確率ではない','オッズ・買い目・期待値は入力しない']}};
+ const panel=$('geminiReviewPanel');
+ panel.innerHTML='<div class="card"><div class="row"><h2 style="margin:0;color:var(--gold2)">Gemini 独立レビュー</h2><span class="tag">EXTERNAL REVIEW</span></div><p class="muted">BOAT AIの評価を別視点で検証します。オッズ・買い目・購入判断は送信しません。レビューは参考情報で、予想精度を保証するものではありません。</p><button class="btn secondary" id="geminiReviewBtn" onclick="requestGeminiReview()">Geminiでこのレースを検証する</button><div id="geminiReviewResult" class="api-status">レース分析後に実行できます。本人確認（Turnstile）を行ってから送信します。</div></div>';
+}
+async function waitForTurnstile(){
+ for(let i=0;i<100;i++){if(window.turnstile&&typeof window.turnstile.render==='function')return;await new Promise(resolve=>setTimeout(resolve,100));}
+ throw new Error('本人確認機能の読み込みに失敗しました。ページを再読み込みしてください。');
+}
+function renderGeminiReview(data){
+ const r=data.review||{},list=(items,key,extra)=>Array.isArray(items)&&items.length?items.map(x=>'<li>'+apiEsc(x[key])+(extra?'<div class="muted">'+apiEsc(x[extra])+'</div>':'')+'</li>').join(''):'<li>該当データなし</li>';
+ return '<div class="review-card"><div class="row"><b class="gold">Geminiレビュー結果</b><span class="tag">信頼度目安：'+apiEsc(r.confidence)+'</span></div><div class="review-grid"><div><small>BOAT AIとの見解</small><b>'+apiEsc(({agree:'一致',partial:'一部異なる',disagree:'異なる'})[r.agreement]||r.agreement)+'</b></div><div><small>イン崩れリスク</small><b>'+apiEsc(r.inside_risk)+'</b></div></div><p class="muted">'+apiEsc(r.race_shape)+'</p><h3>警戒したい艇</h3><ul>'+list(r.top_threats,'analysis')+'</ul><h3>成立しうる勝ち筋</h3><ul>'+list(r.winning_paths,'path','condition')+'</ul><h3>根拠</h3><ul>'+list(r.evidence,'statement')+'</ul><h3>不足データ</h3><ul>'+(Array.isArray(r.missing_data)&&r.missing_data.length?r.missing_data.map(x=>'<li>'+apiEsc(x)+'</li>').join(''):'<li>特になし</li>')+'</ul><h3>BOAT AIへの指摘</h3><p class="muted">'+apiEsc(r.critique)+'</p><p class="muted">モデル：'+apiEsc(data.model)+' · 根拠ID '+Number(data.verified_fact_id_count||0)+'件を検証</p></div>';
+}
+async function requestGeminiReview(){
+ if(geminiReviewBusy)return;
+ if(!geminiReviewPayload){alert('先に出走表を取得して簡易分析してください。');return;}
+ const btn=$('geminiReviewBtn'),out=$('geminiReviewResult');geminiReviewBusy=true;
+ if(btn){btn.disabled=true;btn.textContent='Geminiに確認中…';}out.textContent='本人確認の準備をしています…';
+ try{
+  await waitForTurnstile();
+  const host=document.createElement('div');host.id='geminiTurnstileMount';host.style.marginTop='10px';out.appendChild(host);
+  if(geminiTurnstileWidget!==null){try{window.turnstile.remove(geminiTurnstileWidget)}catch(_){}geminiTurnstileWidget=null;}
+  geminiTurnstileWidget=window.turnstile.render(host,{sitekey:TURNSTILE_SITE_KEY,action:'boat_ai_review',execution:'execute',appearance:'interaction-only',
+   callback:async token=>{
+    try{out.textContent='本人確認完了。Geminiがレースを検証しています…';const response=await fetch(GEMINI_REVIEW_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...geminiReviewPayload,turnstileToken:token})});const data=await response.json();if(!response.ok)throw new Error(data.error||('HTTP '+response.status)+(data.detail?'：'+data.detail:''));out.innerHTML=renderGeminiReview(data);}
+    catch(error){out.textContent='Geminiレビューに失敗しました：'+(error.message||'通信エラー');}
+    finally{geminiReviewBusy=false;if(btn){btn.disabled=false;btn.textContent='もう一度Geminiで検証する';}}
+   },
+   'error-callback':()=>{out.textContent='本人確認に失敗しました。通信状態を確認して再度お試しください。';geminiReviewBusy=false;if(btn){btn.disabled=false;btn.textContent='再試行する';}},
+   'expired-callback':()=>{out.textContent='本人確認の有効期限が切れました。再度実行してください。';geminiReviewBusy=false;if(btn){btn.disabled=false;btn.textContent='再試行する';}}
+  });
+  window.turnstile.execute(geminiTurnstileWidget);
+ }catch(error){out.textContent='Geminiレビューを開始できませんでした：'+(error.message||'エラー');geminiReviewBusy=false;if(btn){btn.disabled=false;btn.textContent='再試行する';}}
+}
+
 function generate(){
  const venue=$('aVenue').value,race=$('aRace').value;let strategy=$('strategy').value;
  const ratings=Array.from({length:6},(_,i)=>Number($('rating'+(i+1)).value));
@@ -668,6 +718,7 @@ function generate(){
   const savedLog=logs.find(x=>x.fingerprint===fingerprint);if(savedLog){savedLog.attackScenario=attackScenario;savedLog.predictionSnapshot={strategy,rankedBoats:score.slice().sort((a,b)=>b.score-a.score).map(x=>x.lane),top3Boats:score.slice().sort((a,b)=>b.score-a.score).slice(0,3).map(x=>x.lane),rankedDetails:score.slice().sort((a,b)=>b.score-a.score).map(x=>({lane:x.lane,score:Number(x.score.toFixed(3)),points:x.points,grade:x.grade,parts:x.parts})),attackScenario,featureSnapshot,confidence,verdict,dataCoverage,recentCoverage,strategyReason:window.aiStrategyReason||'',innerAssessment, tickets:lastTickets.map(t=>t.slice()),recordedAt:new Date().toISOString(),reviewSchema:3,scenarioSet:scenarioSet.map(x=>({id:x.id,name:x.name,description:x.desc,top:x.top,strength:Number(x.strength.toFixed(3)),gap:Number(x.gap.toFixed(3))}))};localStorage.setItem('boatLogs',JSON.stringify(logs));}
   $('scenarioPrediction').innerHTML=buildAIStrategyCard(strategy,window.aiStrategyReason,window.aiStrategyAuto)+buildInnerRiskCard(innerAssessment)+buildScenarioSetCard(scenarioSet)+buildAttackScenarioCard(attackScenario)+buildSlitAlertCard(slitAlert)+buildRaceConditionAnalysis(score)+renderRaceScenario(score,names,confidence);
  $('prediction').innerHTML+='<div class="card" id="oddsPanel"><div class="row"><h3>オッズ・市場評価</h3><button class="btn secondary" style="width:auto;padding:8px 12px" onclick="loadRaceOdds()">再取得</button></div><div class="muted">公開オッズデータを自動取得します。配信元の更新は約30分間隔のため、公式サイトの最新オッズとは時間差が出る場合があります。</div><div id="oddsData" class="api-status">自動取得を開始します…</div></div>';loadRaceOdds();
+ prepareGeminiReview({venue,race,strategy,score,innerAssessment,scenarioSet});
 }
 function isUpcomingRace(race,now=Date.now()){
  const closedAt=String(race?.closed_at||'').trim();
