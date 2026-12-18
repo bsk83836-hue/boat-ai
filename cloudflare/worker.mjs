@@ -234,7 +234,7 @@ async function handleReview(request, env, origin, expectedHost) {
     const { race, prediction } = sanitizeRequest(body);
     const facts = buildFactIndex(race);
     const primaryModel = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-    const fallbackModel = env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash";
+    const fallbackModel = env.GEMINI_FALLBACK_MODEL || "gemini-3.1-flash-lite";
     const models = [...new Set([primaryModel, fallbackModel].filter(Boolean))];
     const geminiBody = JSON.stringify({
       contents: [{ role: "user", parts: [{ text: buildPrompt(race, prediction, facts) }] }],
