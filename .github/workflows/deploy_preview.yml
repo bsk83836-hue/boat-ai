@@ -1,6 +1,15 @@
 name: BOAT AI Preview Deploy
 
 on:
+  push:
+    branches:
+      - feat/dry-run-pipeline
+    paths:
+      - '.github/workflows/deploy_preview.yml'
+      - 'index.html'
+      - 'manifest.webmanifest'
+      - 'sw.js'
+      - 'data/analysis.json'
   workflow_dispatch:
 
 permissions:
