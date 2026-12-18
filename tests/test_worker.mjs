@@ -70,15 +70,23 @@ test("rejects review missing required factual sections", () => {
 test("health route is status-only and origin-restricted", async () => {
   const response = await worker.fetch(new Request("https://worker.example/health", {
     headers: { Origin: "https://bsk83836-hue.github.io" }
-  }), { ALLOWED_ORIGIN: "https://bsk83836-hue.github.io" });
+  }), { ALLOWED_ORIGINS: "https://bsk83836-hue.github.io,https://feat-dry-run-pipeline.boat-ai-preview.pages.dev" });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: "ok", service: "boat-ai-gemini-review" });
+});
+
+test("allows the exact preview origin", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/health", {
+    headers: { Origin: "https://feat-dry-run-pipeline.boat-ai-preview.pages.dev" }
+  }), { ALLOWED_ORIGINS: "https://bsk83836-hue.github.io,https://feat-dry-run-pipeline.boat-ai-preview.pages.dev" });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), "https://feat-dry-run-pipeline.boat-ai-preview.pages.dev");
 });
 
 test("rejects an unapproved origin", async () => {
   const response = await worker.fetch(new Request("https://worker.example/health", {
     headers: { Origin: "https://evil.example" }
-  }), { ALLOWED_ORIGIN: "https://bsk83836-hue.github.io" });
+  }), { ALLOWED_ORIGINS: "https://bsk83836-hue.github.io,https://feat-dry-run-pipeline.boat-ai-preview.pages.dev" });
   assert.equal(response.status, 403);
 });
 
