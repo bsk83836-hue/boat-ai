@@ -255,23 +255,34 @@ def review_race(
     prompt = build_review_prompt(race, boat_prediction)
     facts = build_fact_index(race)
     allowed_fact_ids = set(facts)
-    body = {
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "responseMimeType": "application/json",
-            "responseJsonSchema": REVIEW_SCHEMA,
-            "temperature": 0.2,
-            "maxOutputTokens": 1800,
-        },
-    }
-    request = urllib.request.Request(
-        f"{API_ROOT}/{model_id}:generateContent",
-        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json", "x-goog-api-key": key},
-        method="POST",
-    )
+    last_validation_error = ""
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
+        attempt_prompt = prompt
+        if last_validation_error:
+            attempt_prompt += (
+                "\\n\\n前回の回答は検証で却下されました。必ず修正して再回答してください。"
+                "\\n却下理由: " + last_validation_error
+                + "\\nfact_idsはverified_fact_indexに存在するIDを完全一致でコピーしてください。"
+                "存在しないIDや空白入りIDを作らないでください。"
+                "数値を含む文は、その数値を実際に含むfact_idだけを引用してください。"
+                "根拠が不足する場合はその文を削除し、missing_dataに記載してください。"
+            )
+        body = {
+            "contents": [{"role": "user", "parts": [{"text": attempt_prompt}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "responseJsonSchema": REVIEW_SCHEMA,
+                "temperature": 0.2,
+                "maxOutputTokens": 1800,
+            },
+        }
+        request = urllib.request.Request(
+            f"{API_ROOT}/{model_id}:generateContent",
+            data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json", "x-goog-api-key": key},
+            method="POST",
+        )
         try:
             with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
                 result = json.loads(response.read().decode("utf-8"))
@@ -285,6 +296,10 @@ def review_race(
                 return {"status": "error", "reason": "Gemini response was not valid JSON", "attempts": attempt}
             valid, reason = _validate_review(review, allowed_fact_ids, facts)
             if not valid:
+                last_validation_error = reason
+                if attempt < MAX_ATTEMPTS:
+                    time.sleep(min(2 ** (attempt - 1), 4))
+                    continue
                 return {"status": "error", "reason": reason, "attempts": attempt}
             return {
                 "status": "ok",
