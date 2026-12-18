@@ -4,6 +4,13 @@ const GEMINI_SCHEMA = {
   properties: {
     agreement: { type: "STRING", enum: ["agree", "partial", "disagree"] },
     race_shape: { type: "STRING" },
+    independent_tickets: { type: "ARRAY", minItems: 1, maxItems: 5, items: { type: "OBJECT", properties: {
+      first: { type: "STRING", enum: ["1","2","3","4","5","6"] },
+      second: { type: "STRING", enum: ["1","2","3","4","5","6"] },
+      third: { type: "STRING", enum: ["1","2","3","4","5","6"] },
+      rationale: { type: "STRING" },
+      fact_ids: { type: "ARRAY", items: { type: "STRING" } }
+    }, required: ["first","second","third","rationale","fact_ids"] } },
     inside_risk: { type: "STRING", enum: ["low", "medium", "high", "unknown"] },
     top_threats: { type: "ARRAY", items: { type: "OBJECT", properties: {
       analysis: { type: "STRING" }, fact_ids: { type: "ARRAY", items: { type: "STRING" } }
@@ -18,7 +25,7 @@ const GEMINI_SCHEMA = {
     confidence: { type: "STRING", enum: ["low", "medium", "high"] },
     critique: { type: "STRING" }
   },
-  required: ["agreement", "race_shape", "inside_risk", "top_threats", "winning_paths", "evidence", "missing_data", "confidence", "critique"]
+  required: ["agreement", "race_shape", "independent_tickets", "inside_risk", "top_threats", "winning_paths", "evidence", "missing_data", "confidence", "critique"]
 };
 
 const ENTRY_FIELDS = [
@@ -141,6 +148,19 @@ export function validateReview(review, facts) {
     if (typeof review[key] !== "string") return "Invalid review field: " + key;
   }
   if (!Array.isArray(review.missing_data) || !review.missing_data.every(x => typeof x === "string")) return "Invalid missing_data";
+  const tickets = review.independent_tickets;
+  if (!Array.isArray(tickets) || tickets.length < 1 || tickets.length > 5) return "Invalid independent_tickets: expected 1 to 5";
+  const seenTickets = new Set();
+  for (const ticket of tickets) {
+    if (!ticket || !["1","2","3","4","5","6"].includes(ticket.first) || !["1","2","3","4","5","6"].includes(ticket.second) || !["1","2","3","4","5","6"].includes(ticket.third) || new Set([ticket.first,ticket.second,ticket.third]).size !== 3) return "Invalid trifecta ticket";
+    const key = ticket.first + "-" + ticket.second + "-" + ticket.third;
+    if (seenTickets.has(key)) return "Duplicate trifecta ticket";
+    seenTickets.add(key);
+    if (typeof ticket.rationale !== "string" || !Array.isArray(ticket.fact_ids) || ticket.fact_ids.length === 0 || !ticket.fact_ids.every(id => allowedIds.has(id))) return "Invalid trifecta ticket evidence";
+    const cited = new Set();
+    for (const id of ticket.fact_ids) for (const token of sourceNumericTokens(facts[id].value)) cited.add(token);
+    for (const token of decimalTokens(ticket.rationale)) if (!cited.has(token)) return "Unsupported numeric claim in independent_tickets: " + token;
+  }
   const sections = [
     ["top_threats", ["analysis"]],
     ["winning_paths", ["path", "condition"]],
@@ -206,7 +226,10 @@ function buildPrompt(race, prediction, facts) {
     "枠番と実進入コースを混同せず、イン逃げを無条件に本命視しないでください。まくり・差し・まくり差しと外枠の勝ち筋を成立条件付きで検討してください。",
     "verified_fact_indexは唯一の事実許可リストです。top_threats、winning_paths、evidenceには主張を支えるfact_idsを必ず付け、存在するIDだけを使ってください。",
     "小数値は引用したsource値と一致させるか、小数第1位に正しく丸めてください。選手名はsource表記を維持してください。根拠がない主張は記載せずmissing_dataへ。",
-    "展示STのF表記を尊重し、負の数値だけからF判定しないでください。オッズ・期待値・購入判断・買い目・確率は生成しないでください。",
+    "展示STのF表記を尊重し、負の数値だけからF判定しないでください。オッズ・期待値・購入判断・確率は生成しないでください。",
+    "最初にBOAT AIの予想を見ずに、事実データだけで独立した3連単候補を1〜5点作成してください。各候補は1着・2着・3着の艇番を別々に指定し、同じ艇番を重複させないでください。",
+    "独立候補は人気やイン逃げを前提にせず、まくり・差し・まくり差し・イン残り等の成立条件を比較し、根拠が弱い艇を無理に入れないでください。",
+    "各候補にはrationaleとfact_idsを必ず付け、事実IDで裏付けられない買い目は出さないでください。候補作成後にBOAT AIの予想と比較し、agreementとcritiqueを記載してください。",
     JSON.stringify({ race, verified_fact_index: facts, boat_ai_prediction: prediction })
   ].join("\n\n");
 }
