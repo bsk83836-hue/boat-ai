@@ -1,3 +1,4 @@
+// Exact origin allowlist supports the isolated Pages preview and the existing production PWA.
 const GEMINI_SCHEMA = {
   type: "OBJECT",
   properties: {
