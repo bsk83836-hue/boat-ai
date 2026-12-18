@@ -45,6 +45,11 @@ def main() -> int:
     else:
         gemini_reviews = [{"status": "skipped", "reason": "GEMINI_API_KEY is not configured"}]
 
+    gemini_review_summary = {
+        status: sum(1 for item in gemini_reviews if item.get("status") == status)
+        for status in ("ok", "error", "skipped")
+    }
+
     report = {
         "mode": "dry-run",
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -69,6 +74,7 @@ def main() -> int:
         "races_sample": sample_races,
         "prediction_previews": prediction_previews,
         "gemini_reviews": gemini_reviews,
+        "gemini_review_summary": gemini_review_summary,
         "validation_pending": True,
         "bet_candidates_created": 0,
         "errors": errors,
@@ -85,7 +91,7 @@ def main() -> int:
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({k: report[k] for k in (
         "mode", "race_count", "matched_preview_count", "matched_odds_count",
-        "validation_pending", "bet_candidates_created", "valid", "errors"
+        "validation_pending", "bet_candidates_created", "gemini_review_summary", "valid", "errors"
     )}, ensure_ascii=False))
     return 0 if report["valid"] else 1
 
