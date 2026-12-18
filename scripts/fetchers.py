@@ -115,7 +115,13 @@ def load_and_match_races(date_jst: str | None = None) -> tuple[list[RaceBundle],
     day, year = _date_parts(date_jst)
     fetches: list[FetchResult] = []
 
-    program_urls = [f"{OPENAPI}/today.json", f"{OPENAPI}/{year}/{day}.json"]
+    # Never substitute today's feed for an explicitly requested historical date.
+    # That could label today's races with the requested date and corrupt race_id.
+    program_urls = (
+        [f"{OPENAPI}/{year}/{day}.json"]
+        if date_jst is not None
+        else [f"{OPENAPI}/today.json", f"{OPENAPI}/{year}/{day}.json"]
+    )
     program = None
     for url in program_urls:
         result = fetch_json(url, "entries")
@@ -124,16 +130,26 @@ def load_and_match_races(date_jst: str | None = None) -> tuple[list[RaceBundle],
             program = result.data
             break
 
+    preview_urls = (
+        [f"{PREVIEW}/{year}/{day}.json"]
+        if date_jst is not None
+        else [f"{PREVIEW}/today.json", f"{PREVIEW}/{year}/{day}.json"]
+    )
     preview = None
-    for url in (f"{PREVIEW}/{year}/{day}.json", f"{PREVIEW}/today.json"):
+    for url in preview_urls:
         result = fetch_json(url, "preview")
         fetches.append(result)
         if result.ok and isinstance(result.data, dict):
             preview = result.data
             break
 
+    odds_urls = (
+        [f"{ODDS}/{year}/{day}.json"]
+        if date_jst is not None
+        else [f"{ODDS}/today.json", f"{ODDS}/{year}/{day}.json"]
+    )
     odds_data = None
-    for url in (f"{ODDS}/{year}/{day}.json", f"{ODDS}/today.json"):
+    for url in odds_urls:
         result = fetch_json(url, "odds")
         fetches.append(result)
         if result.ok:
