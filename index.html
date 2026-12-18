@@ -964,11 +964,22 @@ function renderBatchAnalysis(){
 }
 function renderPerformanceByDateVenue(){
  const checked=logs.filter(x=>Array.isArray(x.actual)),groups={};
- checked.forEach(x=>{const day=x.dateISO||x.date||'日付不明',venue=x.venue||'会場不明';for(const [key,label] of [['日別',day],['会場別',venue]]){const k=key+':'+label;groups[k]??={type:key,label,n:0,hits:0,stake:0,payout:0};groups[k].n++;if(x.hit||((x.tickets||[]).some(t=>t.join('-')===(x.actual||[]).join('-'))))groups[k].hits++;if(Number.isFinite(Number(x.stake)))groups[k].stake+=Number(x.stake);if(Number.isFinite(Number(x.payout100)))groups[k].payout+=Number(x.payout100);}});
+ const get=(type,label)=>{const k=type+':'+label;groups[k]??={type,label,n:0,hits:0,stake:0,payout:0,hasMoney:false};return groups[k]};
+ checked.forEach(x=>{
+  const day=x.date||x.dateISO||'日付不明',venue=x.venue||'会場不明';
+  for(const g of [get('日別',day),get('会場別',venue)]){
+   g.n++;if(x.hit||((x.tickets||[]).some(t=>t.join('-')===(x.actual||[]).join('-'))))g.hits++;
+  }
+ });
+ results.forEach(r=>{
+  const day=r.date||'日付不明',match=logs.find(x=>x.date===day&&String(r.race||'').startsWith(String(x.venue||'')));
+  for(const g of [get('日別',day),...(match?[get('会場別',match.venue)]:[])]){
+   g.stake+=Number(r.stake)||0;g.payout+=Number(r.payout)||0;g.hasMoney=true;
+  }
+ });
  const rows=Object.values(groups).sort((a,b)=>a.type.localeCompare(b.type)||b.n-a.n);
- return '<div class="card"><h3>日別・会場別実績</h3>'+rows.map(x=>'<div class="ticket"><div><b>'+apiEsc(x.label)+'</b><br><small>'+x.type+' · '+x.n+'レース · 的中率 '+(x.n?Math.round(x.hits/x.n*100):0)+'%</small></div><small>'+(x.stake>0?'回収率 '+(x.payout/x.stake*100).toFixed(1)+'%':'回収率 —（購入額未記録）')+'</small></div>').join('')+'</div>';
+ return '<div class="card"><h3>日別・会場別実績</h3>'+rows.map(x=>'<div class="ticket"><div><b>'+apiEsc(x.label)+'</b><br><small>'+x.type+' · '+x.n+'照合レース · 的中率 '+(x.n?Math.round(x.hits/x.n*100):0)+'%</small></div><div style="text-align:right"><small>'+(x.hasMoney?'回収率 '+(x.stake?((x.payout/x.stake)*100).toFixed(1)+'%':'—')+'<br>収支 '+(x.payout-x.stake<0?'−':'＋')+'¥'+Math.abs(x.payout-x.stake).toLocaleString():'収支 —（購入金額未記録）')+'</small></div></div>').join('')+'</div>';
 }
-
 function renderHistory(){
  const checked=logs.filter(x=>Array.isArray(x.actual)),hits10=checked.filter(x=>x.hit).length,hits5=checked.filter(x=>x.hitRecommended??((x.tickets||[]).slice(0,5).some(t=>t.join('-')===x.actual.join('-')))).length,rate10=checked.length?Math.round(hits10/checked.length*100):0,rate5=checked.length?Math.round(hits5/checked.length*100):0;
  if($('historySummary'))$('historySummary').innerHTML='<div class="stat"><b>'+checked.length+'</b><span>照合済み</span></div><div class="stat"><b>'+hits5+'</b><span>おすすめ5点 的中</span></div><div class="stat"><b>'+rate5+'%</b><span>おすすめ5点 的中率</span></div><div class="stat"><b>'+rate10+'%</b><span>10点候補 的中率</span></div>';
