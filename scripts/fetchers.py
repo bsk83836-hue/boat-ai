@@ -193,6 +193,11 @@ def load_and_match_races(date_jst: str | None = None) -> tuple[list[RaceBundle],
             if matched_preview is not None:
                 used.append("preview")
             matched_odds = odds_by_key.get(key)
+            # The primary BOAT RACE Open API may already include trifecta odds
+            # inside each program race. Prefer that real feed value when the
+            # separate odds feed has no matching record; never infer missing odds.
+            if matched_odds is None and isinstance(race.get("odds"), dict):
+                matched_odds = race["odds"].get("trifecta")
             if matched_odds is not None:
                 used.append("odds")
             bundles.append(RaceBundle(
