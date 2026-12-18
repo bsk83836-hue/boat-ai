@@ -44,8 +44,6 @@ def _percentile_scores(values: dict[str, float], higher_is_better: bool) -> dict
             j += 1
         rank_mid = (i + j) / 2
         score = 100.0 * (len(ordered) - 1 - rank_mid) / (len(ordered) - 1)
-        if not higher_is_better:
-            score = 100.0 - score
         for k in range(i, j + 1):
             out[ordered[k][0]] = score
         i = j + 1
