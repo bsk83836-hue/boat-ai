@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
-from scripts.fetchers import _date_parts, _odds_records
+from scripts.fetchers import (
+    FetchResult,
+    _date_parts,
+    _odds_records,
+    load_and_match_races,
+)
 
 
 class FetchersOddsTests(unittest.TestCase):
@@ -50,6 +56,88 @@ class FetchersOddsTests(unittest.TestCase):
             _odds_records([{"stadium_number": 1, "race_number": 1}]),
             {},
         )
+
+    @patch("scripts.fetchers.fetch_json")
+    def test_explicit_date_matches_entries_preview_and_odds(self, fetch_json):
+        program = {
+            "programs": {
+                "stadiums": {
+                    "01": {
+                        "races": {
+                            "1": {"racers": {"1": {"name": "選手A"}}}
+                        }
+                    }
+                }
+            }
+        }
+        preview = {
+            "previews": [
+                {"stadium_number": "01", "number": "1", "weather": "晴"}
+            ]
+        }
+        odds = {
+            "programs": {
+                "stadiums": {
+                    "01": {
+                        "races": {
+                            "1": {"odds": {"trifecta": [{"combination": "1-2-3", "odds": 12.5}]}}
+                        }
+                    }
+                }
+            }
+        }
+        payloads = {"entries": program, "preview": preview, "odds": odds}
+
+        def fake_fetch(url, source, timeout=15):
+            return FetchResult(source, url, "2026-12-18T00:00:00+00:00", True, 200, data=payloads[source])
+
+        fetch_json.side_effect = fake_fetch
+        bundles, fetches = load_and_match_races("20261218")
+
+        self.assertEqual(len(bundles), 1)
+        self.assertEqual(bundles[0].race_id, "20261218-01-01")
+        self.assertEqual(bundles[0].entries, {"1": {"name": "選手A"}})
+        self.assertEqual(bundles[0].preview["weather"], "晴")
+        self.assertEqual(bundles[0].trifecta_odds, [{"combination": "1-2-3", "odds": 12.5}])
+        self.assertEqual(bundles[0].sources_used, ["entries", "preview", "odds"])
+        self.assertEqual([call.args[1] for call in fetch_json.call_args_list], ["entries", "preview", "odds"])
+        self.assertTrue(all("/2026/20261218.json" in call.args[0] for call in fetch_json.call_args_list))
+        self.assertEqual(len(fetches), 3)
+
+    @patch("scripts.fetchers.fetch_json")
+    def test_missing_odds_remain_none_and_are_not_marked_as_used(self, fetch_json):
+        program = {
+            "stadiums": {
+                "01": {"races": {"1": {"racers": {"1": {"name": "選手A"}}}}
+                }
+            }
+        }
+        payloads = {
+            "entries": program,
+            "preview": {"previews": []},
+            "odds": [],
+        }
+
+        def fake_fetch(url, source, timeout=15):
+            return FetchResult(source, url, "2026-12-18T00:00:00+00:00", True, 200, data=payloads[source])
+
+        fetch_json.side_effect = fake_fetch
+        bundles, _ = load_and_match_races("20261218")
+
+        self.assertEqual(len(bundles), 1)
+        self.assertIsNone(bundles[0].trifecta_odds)
+        self.assertEqual(bundles[0].sources_used, ["entries"])
+
+    @patch("scripts.fetchers.fetch_json")
+    def test_missing_program_returns_no_races(self, fetch_json):
+        def fake_fetch(url, source, timeout=15):
+            return FetchResult(source, url, "2026-12-18T00:00:00+00:00", False, 404, error="HTTP 404")
+
+        fetch_json.side_effect = fake_fetch
+        bundles, fetches = load_and_match_races("20261218")
+
+        self.assertEqual(bundles, [])
+        self.assertEqual([item.source for item in fetches], ["entries", "preview", "odds"])
 
 
 if __name__ == "__main__":
