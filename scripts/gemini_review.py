@@ -239,7 +239,8 @@ def review_race(
 
     model_id = model or os.getenv("GEMINI_MODEL") or DEFAULT_MODEL
     prompt = build_review_prompt(race, boat_prediction)
-    facts = build_fact_index(race)\n    allowed_fact_ids = set(facts)
+    facts = build_fact_index(race)
+    allowed_fact_ids = set(facts)
     body = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {
