@@ -43,6 +43,7 @@ def main() -> int:
                 "record_count": (
                     len(x.data.get("previews", [])) if x.source == "preview" and isinstance(x.data, dict)
                     else len(x.data) if isinstance(x.data, list)
+                    else len(x.data.get("odds", [])) if x.source == "odds" and isinstance(x.data, dict) and isinstance(x.data.get("odds"), list)
                     else None
                 )
             } for x in fetches
