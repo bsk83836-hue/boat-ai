@@ -148,6 +148,7 @@ export function validateReview(review, facts) {
     if (typeof review[key] !== "string") return "Invalid review field: " + key;
   }
   if (!Array.isArray(review.missing_data) || !review.missing_data.every(x => typeof x === "string")) return "Invalid missing_data";
+  const allowedIds = new Set(Object.keys(facts));
   const tickets = review.independent_tickets;
   if (!Array.isArray(tickets) || tickets.length < 1 || tickets.length > 5) return "Invalid independent_tickets: expected 1 to 5";
   const seenTickets = new Set();
@@ -166,7 +167,6 @@ export function validateReview(review, facts) {
     ["winning_paths", ["path", "condition"]],
     ["evidence", ["statement"]]
   ];
-  const allowedIds = new Set(Object.keys(facts));
   for (const [section, fields] of sections) {
     if (!Array.isArray(review[section])) return "Invalid review section: " + section;
     for (let index = 0; index < review[section].length; index++) {
