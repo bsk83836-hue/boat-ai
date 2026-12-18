@@ -142,6 +142,8 @@ def build_review_prompt(race: dict[str, Any], boat_prediction: dict[str, Any]) -
         "verified_fact_indexは参照可能な事実の唯一の許可リストです。"
         "top_threats、winning_paths、evidenceの各項目には、主張を支えるfact_idsを必ず付けてください。"
         "fact_idsには許可リストに存在するIDだけを使い、値を推測・補完しないでください。"
+        "文章内の小数値は、同じ項目のfact_idsが示すsource値と完全に一致させてください。"
+        "選手名はsourceの表記をそのまま使い、似た名前に置き換えないでください。"
         "根拠がない主張は記載せず、確認できない情報はmissing_dataに記載してください。"
         "展示STのF表記はsource値をそのまま尊重し、正負の数値だけからF判定しないでください。"
         "オッズ・期待値・購入判断・買い目は作らず、確率を捏造しないでください。"
