@@ -928,17 +928,25 @@ function allocateNoTorigami(picks,budget){
  const rows=picks.map(p=>({...p,odds:Number(p.odds),prob:Number(p.prob)})).filter(p=>p.odds>1&&p.prob>0&&p.prob<=1);
  if(!rows.length)return {rows:[],feasible:false,reason:'有効な確率・オッズがありません'};
  const reciprocal=rows.reduce((sum,p)=>sum+1/p.odds,0);
- if(reciprocal>=1)return {rows:rows.map(p=>({...p,stake:0})),feasible:false,reason:'全買い目でトリガミを防ぐ資金配分は数学的に成立しません（Σ1/odds ≥ 1）。'};
- const minTotal=rows.reduce((sum,p)=>sum+1/p.odds,0);
- const raw=rows.map(p=>({...p,weight:Math.max(0,(p.prob*p.odds-1))*p.prob}));
- const totalWeight=raw.reduce((sum,p)=>sum+p.weight,0)||raw.length;
- let stakes=raw.map(p=>Math.max(100,Math.ceil((budget*p.weight/totalWeight)/100)*100));
- const total=stakes.reduce((a,b)=>a+b,0);
- if(total>budget)return {rows:rows.map(p=>({...p,stake:0})),feasible:false,reason:'設定予算では最低購入単位とトリガミ防止条件を同時に満たせません。'};
- for(let i=0;i<rows.length;i++)rows[i].stake=stakes[i];
+ if(reciprocal>=1)return {rows:[],feasible:false,reason:'全買い目でトリガミを防ぐ配分は数学的に成立しません（Σ1/odds ≥ 1）。点数を絞ってください。'};
+ const cap=Math.floor(Math.max(0,budget)/100)*100;
+ if(cap<rows.length*100)return {rows:[],feasible:false,reason:'予算が点数に対して不足しています。'};
+ const minimum=rows.map(p=>Math.ceil((cap/p.odds)/100)*100);
+ const minTotal=minimum.reduce((a,b)=>a+b,0);
+ if(minTotal>cap)return {rows:[],feasible:false,reason:'設定予算では全買い目のトリガミ防止条件を満たせません。'};
+ const weights=rows.map(p=>Math.max(0,p.prob*p.odds-1)*p.prob);
+ const weightTotal=weights.reduce((a,b)=>a+b,0);
+ let stakes=minimum.slice(),remaining=cap-minTotal;
+ if(remaining>=100){
+  const extras=weights.map(w=>weightTotal>0?Math.floor((remaining*w/weightTotal)/100)*100:0);
+  extras.forEach((v,i)=>stakes[i]+=v);
+  let left=cap-stakes.reduce((a,b)=>a+b,0),order=weights.map((w,i)=>({w,i})).sort((a,b)=>b.w-a.w);
+  for(let j=0;left>=100;j++,left-=100)stakes[order[j%order.length].i]+=100;
+ }
+ rows.forEach((p,i)=>p.stake=stakes[i]);
  const investment=stakes.reduce((a,b)=>a+b,0);
- const failures=rows.filter(p=>p.stake*p.odds<investment);
- if(failures.length)return {rows:rows.map(p=>({...p,stake:0})),feasible:false,reason:'予算内で全買い目のトリガミ防止条件を満たせません。点数を絞るか予算を見直してください。'};
+ const failures=rows.filter(p=>p.stake*p.odds+1e-8<investment);
+ if(failures.length)return {rows:[],feasible:false,reason:'丸め後にトリガミ防止条件を満たせません。点数か予算を調整してください。'};
  return {rows,feasible:true,investment};
 }
 function renderBatchAnalysis(){
