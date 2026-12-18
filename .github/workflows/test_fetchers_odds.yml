@@ -78,3 +78,7 @@ jobs:
 
       - name: Run offline Cloudflare Worker tests
         run: node --test tests/test_worker.mjs
+
+      - name: Validate Cloudflare Worker bundle without deploying
+        working-directory: cloudflare
+        run: npx --yes wrangler@latest deploy --dry-run --outdir /tmp/boat-ai-worker-build
