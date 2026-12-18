@@ -48,7 +48,7 @@ class FetchersOddsTests(unittest.TestCase):
         }
         self.assertEqual(
             _odds_records(data),
-            {("2", "3"): [{"combination": "1-2-3", "odds": 45.6}]},
+            {("02", "3"): [{"combination": "1-2-3", "odds": 45.6}]},
         )
 
     def test_odds_records_ignores_rows_without_odds(self):
@@ -76,15 +76,14 @@ class FetchersOddsTests(unittest.TestCase):
             ]
         }
         odds = {
-            "programs": {
-                "stadiums": {
-                    "01": {
-                        "races": {
-                            "1": {"odds": {"trifecta": [{"combination": "1-2-3", "odds": 12.5}]}}
-                        }
-                    }
+            "odds": [
+                {
+                    "date": "2026-12-18",
+                    "stadium_number": 1,
+                    "number": 1,
+                    "trifecta_odds": {"1": {"2": {"3": 12.5}}},
                 }
-            }
+            ]
         }
         payloads = {"entries": program, "preview": preview, "odds": odds}
 
