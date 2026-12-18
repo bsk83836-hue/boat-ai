@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import time
 import urllib.error
@@ -150,7 +151,35 @@ def build_review_prompt(race: dict[str, Any], boat_prediction: dict[str, Any]) -
     )
 
 
-def _validate_review(review: Any, allowed_fact_ids: set[str] | None = None) -> tuple[bool, str]:
+def _decimal_tokens(value: Any) -> set[str]:
+    """Extract decimal values for deterministic cross-checking against cited facts."""
+    return {
+        token.lstrip("0") if token.startswith("0.") else token
+        for token in re.findall(r"(?<![A-Za-z])(?:\d+\.\d+|\.\d+)", str(value))
+    }
+
+
+def _validate_claim_numbers(
+    row: dict[str, Any], facts: dict[str, Any], section: str, index: int
+) -> tuple[bool, str]:
+    source_numbers: set[str] = set()
+    for fact_id in row.get("fact_ids", []):
+        fact = facts.get(fact_id)
+        if fact is not None:
+            source_numbers.update(_decimal_tokens(fact.get("value")))
+    statement = " ".join(
+        str(row.get(key, "")) for key in ("analysis", "path", "condition", "statement")
+    )
+    unsupported = sorted(_decimal_tokens(statement) - source_numbers)
+    if unsupported:
+        return False, (
+            f"Gemini {section}[{index}] has numeric claims absent from cited facts: "
+            + ", ".join(unsupported)
+        )
+    return True, ""
+
+
+def _validate_review(review: Any, allowed_fact_ids: set[str] | None = None, facts: dict[str, Any] | None = None) -> tuple[bool, str]:
     if not isinstance(review, dict):
         return False, "Gemini review must be a JSON object"
     missing = [key for key in REVIEW_SCHEMA["required"] if key not in review]
