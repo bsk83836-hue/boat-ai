@@ -46,6 +46,8 @@ jobs:
       - name: Fetch public race feeds and build dry-run report
         env:
           TARGET_DATE: ${{ inputs.date }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.8-flash
         run: |
           set -euo pipefail
           if [ -n "${TARGET_DATE:-}" ]; then
