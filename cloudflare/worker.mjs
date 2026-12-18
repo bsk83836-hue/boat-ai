@@ -274,8 +274,17 @@ export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin");
     const allowedOrigin = env.ALLOWED_ORIGIN;
-    if (!allowedOrigin || origin !== allowedOrigin) return new Response("Forbidden", { status: 403 });
     const url = new URL(request.url);
+
+    // Public read-only health check; browser navigation has no Origin header.
+    if (url.pathname === "/health" && request.method === "GET" && !origin) {
+      return new Response(JSON.stringify({ status: "ok", service: "boat-ai-gemini-review" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+
+    if (!allowedOrigin || origin !== allowedOrigin) return new Response("Forbidden", { status: 403 });
     const corsHeaders = {
       "Access-Control-Allow-Origin": allowedOrigin,
       "Access-Control-Allow-Methods": "POST, OPTIONS",
