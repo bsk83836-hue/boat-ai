@@ -195,7 +195,9 @@ async function verifyTurnstile(token, request, env) {
   if (!response.ok) return false;
   const result = await response.json();
   const expectedHost = new URL(env.ALLOWED_ORIGIN).hostname;
-  return result.success === true && result.hostname === expectedHost;
+  return result.success === true &&
+    result.hostname === expectedHost &&
+    result.action === "boat_ai_review";
 }
 
 function buildPrompt(race, prediction, facts) {
