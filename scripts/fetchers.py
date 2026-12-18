@@ -81,6 +81,19 @@ def _stadiums(data: Any) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def _race_key(stadium_number: Any, race_number: Any) -> tuple[str, str]:
+    """Normalize numeric race identifiers across feeds (e.g. 1 and "01")."""
+    try:
+        stadium = f"{int(stadium_number):02d}"
+    except (TypeError, ValueError):
+        stadium = str(stadium_number)
+    try:
+        race = str(int(race_number))
+    except (TypeError, ValueError):
+        race = str(race_number)
+    return stadium, race
+
+
 def _odds_records(data: Any) -> dict[tuple[str, str], Any]:
     out: dict[tuple[str, str], Any] = {}
 
@@ -92,7 +105,7 @@ def _odds_records(data: Any) -> dict[tuple[str, str], Any]:
         if odds is None and isinstance(race.get("odds"), dict):
             odds = race["odds"].get("trifecta_odds")
         if odds is not None:
-            out[(str(race.get("stadium_number", sid)), str(race.get("race_number", race.get("number", rn))))] = odds
+            out[_race_key(race.get("stadium_number", sid), race.get("race_number", race.get("number", rn)))] = odds
 
     if isinstance(data, list):
         for row in data:
@@ -164,7 +177,7 @@ def load_and_match_races(date_jst: str | None = None) -> tuple[list[RaceBundle],
     if isinstance(preview, dict) and isinstance(preview.get("previews"), list):
         for row in preview["previews"]:
             if isinstance(row, dict):
-                preview_by_key[(str(row.get("stadium_number")), str(row.get("number")))] = row
+                preview_by_key[_race_key(row.get("stadium_number"), row.get("number"))] = row
 
     odds_by_key = _odds_records(odds_data)
     bundles: list[RaceBundle] = []
@@ -174,7 +187,7 @@ def load_and_match_races(date_jst: str | None = None) -> tuple[list[RaceBundle],
         for rn, race in (stadium.get("races") or {}).items():
             if not isinstance(race, dict):
                 continue
-            key = (str(sid), str(rn))
+            key = _race_key(sid, rn)
             used = ["entries"]
             matched_preview = race.get("preview") if isinstance(race.get("preview"), dict) else preview_by_key.get(key)
             if matched_preview is not None:
