@@ -12,7 +12,7 @@ from typing import Any
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 TIMEOUT_SECONDS = 20
-MAX_ATTEMPTS = 2
+MAX_ATTEMPTS = 3
 RETRYABLE_HTTP_STATUS = {429, 500, 502, 503, 504}
 RACE_FIELDS = ("race_id", "date_jst", "stadium_code", "race_no", "entries", "preview")
 
@@ -191,6 +191,10 @@ def _validate_review(review: Any, allowed_fact_ids: set[str] | None = None) -> t
                 unknown = sorted(set(refs) - allowed_fact_ids)
                 if unknown:
                     return False, "Gemini review references unknown fact_ids: " + ", ".join(unknown)
+            if facts is not None:
+                valid_numbers, reason = _validate_claim_numbers(row, facts, section, index)
+                if not valid_numbers:
+                    return False, reason
     return True, ""
 
 
@@ -206,7 +210,7 @@ def review_race(
 
     model_id = model or os.getenv("GEMINI_MODEL") or DEFAULT_MODEL
     prompt = build_review_prompt(race, boat_prediction)
-    allowed_fact_ids = set(build_fact_index(race))
+    facts = build_fact_index(race)\n    allowed_fact_ids = set(facts)
     body = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {
@@ -235,7 +239,7 @@ def review_race(
                 review = json.loads(response_text)
             except json.JSONDecodeError:
                 return {"status": "error", "reason": "Gemini response was not valid JSON", "attempts": attempt}
-            valid, reason = _validate_review(review, allowed_fact_ids)
+            valid, reason = _validate_review(review, allowed_fact_ids, facts)
             if not valid:
                 return {"status": "error", "reason": reason, "attempts": attempt}
             return {
@@ -247,7 +251,7 @@ def review_race(
             }
         except urllib.error.HTTPError as exc:
             if exc.code in RETRYABLE_HTTP_STATUS and attempt < MAX_ATTEMPTS:
-                time.sleep(min(2 ** (attempt - 1), 2))
+                time.sleep(min(2 ** (attempt - 1), 4))
                 continue
             return {"status": "error", "reason": f"Gemini HTTP {exc.code}", "attempts": attempt}
         except (TimeoutError, socket.timeout, urllib.error.URLError) as exc:
