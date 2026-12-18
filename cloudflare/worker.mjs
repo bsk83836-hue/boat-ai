@@ -233,8 +233,9 @@ async function handleReview(request, env, origin, expectedHost) {
     }
     const { race, prediction } = sanitizeRequest(body);
     const facts = buildFactIndex(race);
-    const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-    const geminiUrl = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+    const primaryModel = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    const fallbackModel = env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash";
+    const models = [...new Set([primaryModel, fallbackModel].filter(Boolean))];
     const geminiBody = JSON.stringify({
       contents: [{ role: "user", parts: [{ text: buildPrompt(race, prediction, facts) }] }],
       generationConfig: {
@@ -245,16 +246,26 @@ async function handleReview(request, env, origin, expectedHost) {
       }
     });
     let response;
-    // Retry only transient provider failures; never retry auth, validation, or quota errors.
-    for (let attempt = 0; attempt < 3; attempt++) {
-      response = await fetch(geminiUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        body: geminiBody,
-        signal: AbortSignal.timeout(20000)
-      });
-      if (![500, 502, 503, 504].includes(response.status) || attempt === 2) break;
-      await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
+    let model = primaryModel;
+    let attempts = 0;
+    const attemptedModels = [];
+    // Two bounded attempts per model; use the fallback only for transient provider overload/outage.
+    for (const candidateModel of models) {
+      model = candidateModel;
+      attemptedModels.push(candidateModel);
+      const geminiUrl = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(candidateModel) + ":generateContent";
+      for (let attempt = 0; attempt < 2; attempt++) {
+        attempts++;
+        response = await fetch(geminiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+          body: geminiBody,
+          signal: AbortSignal.timeout(20000)
+        });
+        if (response.ok || ![500, 502, 503, 504].includes(response.status) || attempt === 1) break;
+        await new Promise(resolve => setTimeout(resolve, 800 * (attempt + 1)));
+      }
+      if (response.ok || ![500, 502, 503, 504].includes(response.status)) break;
     }
     if (!response.ok) {
       let providerStatus = "UNKNOWN";
@@ -272,7 +283,8 @@ async function handleReview(request, env, origin, expectedHost) {
         providerStatus,
         providerMessage,
         model,
-        attempts: 3
+        attemptedModels,
+        attempts
       }));
       return jsonResponse({
         error: "Gemini provider returned HTTP " + response.status,
@@ -282,7 +294,8 @@ async function handleReview(request, env, origin, expectedHost) {
           providerStatus,
           providerMessage,
           model,
-          attempts: 3
+          attemptedModels,
+          attempts
         }
       }, 502, origin);
     }
