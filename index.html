@@ -114,6 +114,7 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
 <footer>BOAT AI · PERSONAL EDITION<br>予想は不確実です。生活費を使わず、無理のない範囲で。</footer>
 </main>
 <nav class="tabs"><button class="tab active" data-page="home" onclick="go('home')"><span>⌂</span>ホーム</button><button class="tab" data-page="venues" onclick="go('venues')"><span>▦</span>24場</button><button class="tab" data-page="analyze" onclick="go('analyze')"><span>◇</span>AI分析</button><button class="tab" data-page="playerAnalysis" onclick="go('playerAnalysis')"><span>♙</span>選手分析</button><button class="tab" data-page="history" onclick="go('history')"><span>◷</span>履歴・収支</button></nav>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 <script>
 const venues=['桐生','戸田','江戸川','平和島','多摩川','浜名湖','蒲郡','常滑','津','三国','びわこ','住之江','尼崎','鳴門','丸亀','児島','宮島','徳山','下関','若松','芦屋','福岡','唐津','大村'];
 const laneNames=['白','黒','赤','青','黄','緑'];
@@ -129,6 +130,49 @@ $('venueGrid').innerHTML=venues.map(v=>`<button class="venue" onclick="chooseVen
 const apiStadiumNumbers=Object.fromEntries(venues.map((v,i)=>[v,String(i+1)]));
 const apiWindNames={1:"北",2:"北北東",3:"北東",4:"東北東",5:"東",6:"東南東",7:"南東",8:"南南東",9:"南",10:"南南西",11:"南西",12:"西南西",13:"西",14:"西北西",15:"北西",16:"北北西",17:"無風"};
 function apiEsc(v){return String(v??"—").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))}
+
+const GEMINI_REVIEW_URL='https://boat-ai-gemini.bsk83836.workers.dev/review';
+const TURNSTILE_SITE_KEY='0x4AAAAAAG2CKdWVnM9ij6qM';
+let geminiTurnstileWidget=null,geminiReviewPayload=null;
+function buildGeminiReviewPayload(venue,race,strategy,score,innerAssessment){
+ const entries={},racers={};
+ for(const row of lastRaceRows){
+  const lane=String(row.lane);
+  entries[lane]={entry_number:row.lane,name:row.name,rank_number_source:row.rank,national_win_rate:row.national,national_top_2_percent:row.national2,local_win_rate:row.local,motor_top_2_percent:row.motor2,flying_count_source:row.flying,late_count_source:row.late};
+  racers[lane]={course_number:row.course,start_timing_source:row.start,exhibition_time_source:row.exhibition};
+ }
+ const directionNumber=Object.entries(apiWindNames).find(([,name])=>name===$('wind').value)?.[0];
+ const raceId=jstDateParts().ymd+'-'+apiStadiumNumbers[venue]+'-'+parseInt(race,10);
+ const ranked=score.slice().sort((a,b)=>b.score-a.score).map(x=>({lane:x.lane,score:Number(x.score.toFixed(3)),grade:x.grade,points:x.points,parts:x.parts}));
+ return {race:{race_id:raceId,date_jst:jstDateParts().ymd,stadium_code:apiStadiumNumbers[venue],race_no:parseInt(race,10),entries,preview:{wind_speed_source:$('windSpeed').value,wind_direction_number_source:directionNumber,wave_height_source:$('wave').value,racers}},prediction:{engine:'boat-ai-rule-based-v1',race_id:raceId,ranking:ranked,inside_risk:innerAssessment?.mode||'unknown',inside_risk_evidence:innerAssessment?.factors||[],course_mapping:lastRaceRows.map(x=>({lane:x.lane,course:x.course??null})),weather:{wind_direction:$('wind').value,wind_speed:$('windSpeed').value,wave_height:$('wave').value},limitations:['オッズはGeminiへ送信しない','欠損値は推測しない','このレビューは買い目・確率・購入判断を生成しない']}}
+}
+function ensureGeminiTurnstile(){
+ if(geminiTurnstileWidget!==null)return true;
+ if(!window.turnstile){$('geminiReviewStatus').textContent='Turnstileを読み込み中です。数秒後にもう一度押してください。';return false;}
+ geminiTurnstileWidget=window.turnstile.render('#geminiTurnstile',{sitekey:TURNSTILE_SITE_KEY,execution:'execute',appearance:'interaction-only',action:'boat_ai_review',callback:token=>submitGeminiReview(token), 'error-callback':()=>{$('geminiReviewStatus').textContent='本人確認に失敗しました。もう一度お試しください。';},'expired-callback':()=>{$('geminiReviewStatus').textContent='本人確認の有効期限が切れました。もう一度押してください。';}});
+ return true;
+}
+function requestGeminiReview(){
+ if(!geminiReviewPayload){$('geminiReviewStatus').textContent='先にレース分析を実行してください。';return;}
+ if(!ensureGeminiTurnstile())return;
+ $('geminiReviewButton').disabled=true;$('geminiReviewStatus').textContent='本人確認を開始します…';
+ window.turnstile.execute(geminiTurnstileWidget);
+}
+async function submitGeminiReview(token){
+ const button=$('geminiReviewButton'),status=$('geminiReviewStatus'),result=$('geminiReviewResult');
+ status.textContent='Geminiが独立レビュー中です…';button.disabled=true;result.innerHTML='';
+ try{
+  const response=await fetch(GEMINI_REVIEW_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...geminiReviewPayload,turnstileToken:token})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||('HTTP '+response.status));
+  const review=data.review||{};
+  const list=(items,field)=>Array.isArray(items)&&items.length?'<ul>'+items.map(x=>'<li>'+apiEsc(x[field])+'</li>').join('')+'</ul>':'<p class="muted">該当なし</p>';
+  result.innerHTML='<div class="review-card"><div class="row"><b class="gold">Gemini独立レビュー</b><span class="tag">根拠ID検証済み</span></div><div class="review-grid"><div><small>BOAT AIとの見解</small><b>'+apiEsc(review.agreement)+'</b></div><div><small>インリスク</small><b>'+apiEsc(review.inside_risk)+'</b></div><div><small>レビュー信頼度</small><b>'+apiEsc(review.confidence)+'</b></div><div><small>使用モデル</small><b style="font-size:11px">'+apiEsc(data.model)+'</b></div></div><h3>レース展開の見立て</h3><p class="muted">'+apiEsc(review.race_shape)+'</p><h3>警戒する艇・要素</h3>'+list(review.top_threats,'analysis')+'<h3>成立しうる勝ち筋</h3>'+list(review.winning_paths,'path')+'<h3>根拠</h3>'+list(review.evidence,'statement')+'<h3>不足データ</h3>'+list((review.missing_data||[]).map(x=>({text:x})),'text')+'<h3>BOAT AIへの指摘</h3><p class="muted">'+apiEsc(review.critique)+'</p><p class="muted">これは独立した定性レビューです。オッズ・買い目・的中確率・購入判断は扱いません。</p></div>';
+  status.textContent='レビュー完了。根拠データの整合性チェックを通過しました。';
+ }catch(error){status.textContent='Geminiレビューを取得できませんでした：'+(error?.message||'通信エラー');}
+ finally{button.disabled=false;if(window.turnstile&&geminiTurnstileWidget!==null)window.turnstile.reset(geminiTurnstileWidget);}
+}
+
 function jstDateParts(){
  const d=new Date(Date.now()+9*60*60*1000),ymd=d.toISOString().slice(0,10).replace(/-/g,'');
  return {ymd,year:ymd.slice(0,4)};
@@ -667,6 +711,8 @@ function generate(){
  const slitAlert=buildSlitAlert(lastRaceRows),attackScenario=buildAttackScenario(score,lastRaceRows);
   const savedLog=logs.find(x=>x.fingerprint===fingerprint);if(savedLog){savedLog.attackScenario=attackScenario;savedLog.predictionSnapshot={strategy,rankedBoats:score.slice().sort((a,b)=>b.score-a.score).map(x=>x.lane),top3Boats:score.slice().sort((a,b)=>b.score-a.score).slice(0,3).map(x=>x.lane),rankedDetails:score.slice().sort((a,b)=>b.score-a.score).map(x=>({lane:x.lane,score:Number(x.score.toFixed(3)),points:x.points,grade:x.grade,parts:x.parts})),attackScenario,featureSnapshot,confidence,verdict,dataCoverage,recentCoverage,strategyReason:window.aiStrategyReason||'',innerAssessment, tickets:lastTickets.map(t=>t.slice()),recordedAt:new Date().toISOString(),reviewSchema:3,scenarioSet:scenarioSet.map(x=>({id:x.id,name:x.name,description:x.desc,top:x.top,strength:Number(x.strength.toFixed(3)),gap:Number(x.gap.toFixed(3))}))};localStorage.setItem('boatLogs',JSON.stringify(logs));}
   $('scenarioPrediction').innerHTML=buildAIStrategyCard(strategy,window.aiStrategyReason,window.aiStrategyAuto)+buildInnerRiskCard(innerAssessment)+buildScenarioSetCard(scenarioSet)+buildAttackScenarioCard(attackScenario)+buildSlitAlertCard(slitAlert)+buildRaceConditionAnalysis(score)+renderRaceScenario(score,names,confidence);
+ geminiReviewPayload=buildGeminiReviewPayload(venue,race,strategy,score,innerAssessment);
+ $('prediction').innerHTML+='<div class="card" id="geminiReviewPanel" style="margin-top:12px;border:1px solid #9b7a3c"><div class="row"><h3>Gemini独立レビュー</h3><span class="tag">FACT CHECK</span></div><p class="muted">BOAT AIの評価をGeminiが別視点で検証します。根拠のあるデータだけを使い、オッズ・買い目・購入判断は送信しません。</p><div id="geminiTurnstile"></div><button class="btn secondary" id="geminiReviewButton" onclick="requestGeminiReview()">Geminiに独立レビューを依頼</button><div id="geminiReviewStatus" class="api-status">ボタンを押すと本人確認後にレビューを実行します。</div><div id="geminiReviewResult"></div></div>';
  $('prediction').innerHTML+='<div class="card" id="oddsPanel"><div class="row"><h3>オッズ・市場評価</h3><button class="btn secondary" style="width:auto;padding:8px 12px" onclick="loadRaceOdds()">再取得</button></div><div class="muted">公開オッズデータを自動取得します。配信元の更新は約30分間隔のため、公式サイトの最新オッズとは時間差が出る場合があります。</div><div id="oddsData" class="api-status">自動取得を開始します…</div></div>';loadRaceOdds();
 }
 function isUpcomingRace(race,now=Date.now()){
