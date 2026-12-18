@@ -1,6 +1,9 @@
 name: Dry-Run Odds Unit Tests
 
 on:
+  push:
+    branches:
+      - feat/dry-run-pipeline
   pull_request:
     branches:
       - feat/dry-run-pipeline
