@@ -77,6 +77,20 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Check PWA inline JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script(?:\\s[^>]*)?>(.*?)</script>", html, flags=re.I | re.S)
+          inline = [script for script in scripts if script.strip()]
+          if not inline:
+              raise SystemExit("No inline JavaScript found")
+          Path("/tmp/boat-ai-inline.js").write_text("\\n".join(inline), encoding="utf-8")
+          PY
+          node --check /tmp/boat-ai-inline.js
+
       - name: Run offline Cloudflare Worker tests
         run: node --test tests/test_worker.mjs
 
