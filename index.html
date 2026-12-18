@@ -457,8 +457,7 @@ function buildSlitAlert(rows){
  const values=(rows||[]).filter(x=>x.start!=null&&x.start!==''&&Number.isFinite(Number(x.start))).map(x=>({lane:x.lane,st:Number(x.start)})).filter(x=>x.st>=-0.5&&x.st<=0.5);
  if(values.length<4)return {type:'判定不能',reason:'展示STの取得が'+values.length+'/6艇。4艇以上そろわないため、スリット評価は保留。',values,count:values.length};
  const sorted=values.map(x=>x.st).sort((a,b)=>a-b),median=sorted[Math.floor(sorted.length/2)],range=sorted[sorted.length-1]-sorted[0];
- const courseOf=x=>Number(rows.find(r=>Number(r.lane)===Number(x.lane))?.course)||Number(x.lane);
- const one=values.find(x=>courseOf(x)===1),center=values.filter(x=>[3,4].includes(courseOf(x))),outer=values.filter(x=>courseOf(x)>=5);
+ const one=values.find(x=>x.lane===1),center=values.filter(x=>x.lane===3||x.lane===4),outer=values.filter(x=>x.lane>=5);
  const bestCenter=center.length?Math.min(...center.map(x=>x.st)):Infinity,bestOuter=outer.length?Math.min(...outer.map(x=>x.st)):Infinity;
  if(one&&one.st>=median+0.04)return {type:'1号艇スタート遅れ警戒',reason:'1号艇の展示STが全体中央値より'+(one.st-median).toFixed(2)+'秒遅め。イン逃げを過信せず、差し・センター攻めに注意。',values,count:values.length};
  if(center.length&&bestCenter<=median-0.04)return {type:'センター踏み込み優勢',reason:'3・4号艇の展示STに全体中央値より早い艇あり。センター勢の仕掛けを警戒。',values,count:values.length};
@@ -574,12 +573,11 @@ function generate(){
  const venue=$('aVenue').value,race=$('aRace').value;let strategy=$('strategy').value;
  const ratings=Array.from({length:6},(_,i)=>Number($('rating'+(i+1)).value));
  const names=Array.from({length:6},(_,i)=>$('name'+(i+1)).value.trim()||`${i+1}号艇`);
- const courseOf=lane=>Number(lastRaceRows.find(r=>r.lane===lane)?.course)||lane;
  // Rule-based scoring: user rating + recent 30-start record + course fit + published motor/rate data.
  const dataReady=lastRaceRows.length===6&&lastRaceRows.every(x=>playerStatsCache[String(x.registration)]?.starts>0);
  let score=ratings.map((r,i)=>{
   const lane=i+1,row=lastRaceRows.find(x=>x.lane===lane)||{},p=playerStatsCache[String(row.registration)]||{};
-  let value=r*0.45+(courseOf(lane)>=4?0.08:0),parts=[];
+  let value=r*0.45+(lane>=4?0.08:0),parts=[];
   const stretch=Number($('stretch'+lane).value),turn=Number($('turn'+lane).value);
   value+=(stretch-3)*0.22+(turn-3)*0.24;
   if(stretch!==3)parts.push('伸び足目視 '+(stretch>3?'良':'弱')+' '+stretch+'/5');
@@ -598,12 +596,12 @@ function generate(){
   if(vt&&vt.starts>=12){const venueAdj=(vt.top3/vt.starts-0.5)*2.4+(vt.wins/vt.starts-0.16)*1.6;value+=venueAdj;parts.push('当地'+venueCourse+'コース傾向 '+(venueAdj>=0?'+':'')+venueAdj.toFixed(2)+'（'+vt.starts+'走）');}
   return {lane,score:value,parts:parts.join(' / ')||'手動評価・枠順中心'};
  });
- if(strategy==='外枠の台頭'||strategy==='波乱狙い')score=score.map(x=>({...x,score:x.score+(courseOf(x.lane)>=4?1.1:0)}));
- if(strategy==='センター攻め狙い')score=score.map(x=>({...x,score:x.score+([3,4].includes(courseOf(x.lane))?1.0:0)}));
- if(strategy==='差し・展開狙い')score=score.map(x=>({...x,score:x.score+(courseOf(x.lane)===2?1.0:courseOf(x.lane)>=5?.35:0)}));
- if(strategy==='イン逃げ本線')score=score.map(x=>({...x,score:x.score+(courseOf(x.lane)===1?.8:0)}));
- if(strategy==='イン崩れ狙い')score=score.map(x=>({...x,score:x.score+(courseOf(x.lane)===1?-1.0:0)+(courseOf(x.lane)>=3?.45:0)}));
- if(strategy==='展開穴狙い')score=score.map(x=>({...x,score:x.score+(courseOf(x.lane)>=3?.45:0)}));
+ if(strategy==='外枠の台頭'||strategy==='波乱狙い')score=score.map(x=>({...x,score:x.score+(x.lane>=4?1.1:0)}));
+ if(strategy==='センター攻め狙い')score=score.map(x=>({...x,score:x.score+(x.lane===3||x.lane===4?1.0:0)}));
+ if(strategy==='差し・展開狙い')score=score.map(x=>({...x,score:x.score+(x.lane===2?1.0:x.lane>=5?.35:0)}));
+ if(strategy==='イン逃げ本線')score=score.map(x=>({...x,score:x.score+(x.lane===1?.8:0)}));
+ if(strategy==='イン崩れ狙い')score=score.map(x=>({...x,score:x.score+(x.lane===1?-1.0:0)+(x.lane>=3?.45:0)}));
+ if(strategy==='展開穴狙い')score=score.map(x=>({...x,score:x.score+(x.lane>=3?.45:0)}));
  if(strategy==='AI_AUTO'){const choice=chooseAIStrategy(score);strategy=choice.name;window.aiStrategyReason=choice.reason;window.aiInnerAssessment=choice.risk;window.aiStrategyAuto=true;}else{window.aiStrategyReason='手動で選択された狙い方です。';window.aiInnerAssessment=null;window.aiStrategyAuto=false;}
  const learning=getAdaptiveLearning();
  if(learning.sample>=24){score=score.map(x=>{const n=learning.laneStarts[x.lane-1]||0,rate=learning.laneRates[x.lane-1],adjust=n>=12?Math.max(-0.10,Math.min(0.10,(rate-1/6)*0.75)):0;return adjust?{...x,score:x.score+adjust,parts:(x.parts?x.parts+' / ':'')+'艇番履歴補正 '+(adjust>=0?'+':'')+adjust.toFixed(2)+'（'+n+'走）'}:x;});}
@@ -612,6 +610,7 @@ function generate(){
  const gradeFor=v=>{const n=Math.max(0,Math.min(100,Math.round(55+(v-3)*20)));return {points:n,grade:n>=90?'SSS':n>=82?'SS':n>=74?'S':n>=66?'A':n>=56?'B':n>=44?'C':'D'};};
  score=score.map(x=>({...x,...gradeFor(x.score)}));
  const sorted=score.slice().sort((a,b)=>b.score-a.score||a.lane-b.lane);
+ const courseOf=lane=>Number(lastRaceRows.find(r=>r.lane===lane)?.course)||lane;
  const scoreByLane=Object.fromEntries(score.map(x=>[x.lane,x.score]));
  // 4つの展開仮説を独立評価。確率ではなく、同一データ内での相対スコア。
  const freshInnerAssessment=evaluateInnerRisk(score);
