@@ -608,7 +608,7 @@ async function requestGeminiReview(){
   if(geminiTurnstileWidget!==null){try{window.turnstile.remove(geminiTurnstileWidget)}catch(_){}geminiTurnstileWidget=null;}
   geminiTurnstileWidget=window.turnstile.render(host,{sitekey:TURNSTILE_SITE_KEY,action:'boat_ai_review',execution:'execute',appearance:'interaction-only',
    callback:async token=>{
-    try{out.textContent='本人確認完了。Geminiがレースを検証しています…';const response=await fetch(GEMINI_REVIEW_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...geminiReviewPayload,turnstileToken:token})});const data=await response.json();if(!response.ok)throw new Error(data.error||('HTTP '+response.status)+(data.detail?'：'+data.detail:''));out.innerHTML=renderGeminiReview(data);}
+    try{out.textContent='本人確認完了。Geminiがレースを検証しています…';const response=await fetch(GEMINI_REVIEW_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...geminiReviewPayload,turnstileToken:token})});const data=await response.json();if(!response.ok){const d=data.diagnostic;const extra=d?'\\n診断ID：'+d.id+'\\nGoogle状態：'+(d.providerStatus||'不明')+'\\n詳細：'+(d.providerMessage||'詳細なし')+'\\nモデル：'+(d.model||'不明')+'\\n試行回数：'+(d.attempts||'不明'):'';throw new Error((data.error||('HTTP '+response.status))+(data.detail?'：'+data.detail:'')+extra);}out.innerHTML=renderGeminiReview(data);}
     catch(error){out.textContent='Geminiレビューに失敗しました：'+(error.message||'通信エラー');}
     finally{geminiReviewBusy=false;if(btn){btn.disabled=false;btn.textContent='もう一度Geminiで検証する';}}
    },
