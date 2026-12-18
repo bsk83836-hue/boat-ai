@@ -69,4 +69,4 @@ jobs:
           python-version: "3.11"
 
       - name: Run offline odds unit tests
-        run: python -m unittest discover -s tests -p "test_fetchers_odds.py"
+        run: python -m unittest discover -s tests -p "test_*.py"
