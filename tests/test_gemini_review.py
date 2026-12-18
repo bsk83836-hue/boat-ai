@@ -142,6 +142,23 @@ class GeminiReviewTests(unittest.TestCase):
 
     @patch("scripts.gemini_review.time.sleep")
     @patch("scripts.gemini_review.urllib.request.urlopen")
+    def test_retries_fact_validation_failure_with_correction_prompt(self, urlopen, _sleep):
+        invalid = self._review()
+        invalid["evidence"][0]["fact_ids"] = ["L1.not_a_real_fact"]
+        urlopen.side_effect = [
+            self._response({"candidates": [{"content": {"parts": [{"text": json.dumps(invalid, ensure_ascii=False)}]}}]}),
+            self._response(self._success_payload()),
+        ]
+        result = review_race(self.race, self.prediction, api_key="test-key")
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["attempts"], 2)
+        self.assertEqual(urlopen.call_count, 2)
+        second_body = json.loads(urlopen.call_args_list[1].args[0].data.decode("utf-8"))
+        self.assertIn("却下理由", second_body["contents"][0]["parts"][0]["text"])
+        self.assertIn("L1.not_a_real_fact", second_body["contents"][0]["parts"][0]["text"])
+
+    @patch("scripts.gemini_review.time.sleep")
+    @patch("scripts.gemini_review.urllib.request.urlopen")
     def test_retries_http_503_once_then_succeeds(self, urlopen, _sleep):
         urlopen.side_effect = [
             urllib.error.HTTPError("https://example.invalid", 503, "busy", {}, None),
