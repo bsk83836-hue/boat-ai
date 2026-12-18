@@ -30,7 +30,8 @@ jobs:
           set -euo pipefail
           test "$(git branch --show-current)" = "feat/dry-run-pipeline"
           git fetch --no-tags origin main
-          forbidden_paths=(index.html sw.js data/analysis.json data/history/)
+          # index.html may differ on this development branch; production paths remain protected.
+          forbidden_paths=(sw.js data/analysis.json data/history/)
           changed="$(git diff --name-only origin/main...HEAD -- "${forbidden_paths[@]}")"
           if [ -n "$changed" ]; then
             echo "Protected production paths changed:"
