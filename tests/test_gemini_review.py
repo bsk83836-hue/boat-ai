@@ -78,6 +78,21 @@ class GeminiReviewTests(unittest.TestCase):
         self.assertFalse(valid)
         self.assertIn("needs fact_ids", reason)
 
+    def test_validation_rejects_numeric_claim_not_in_cited_fact(self):
+        review = self._review()
+        review["evidence"][0]["statement"] = "全国勝率は2.10である"
+        facts = build_fact_index(self.race)
+        valid, reason = _validate_review(review, set(facts), facts)
+        self.assertFalse(valid)
+        self.assertIn("2.1", reason)
+
+    def test_validation_accepts_numeric_claim_from_cited_fact(self):
+        review = self._review()
+        review["evidence"][0]["statement"] = "展示STはF.04である"
+        facts = build_fact_index(self.race)
+        valid, reason = _validate_review(review, set(facts), facts)
+        self.assertTrue(valid, reason)
+
     def test_validation_accepts_known_fact_ids(self):
         valid, reason = _validate_review(self._review(), set(build_fact_index(self.race)))
         self.assertTrue(valid, reason)
