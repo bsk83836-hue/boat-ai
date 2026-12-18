@@ -285,7 +285,7 @@ def review_race(
             return {"status": "error", "reason": f"Gemini HTTP {exc.code}", "attempts": attempt}
         except (TimeoutError, socket.timeout, urllib.error.URLError) as exc:
             if attempt < MAX_ATTEMPTS:
-                time.sleep(min(2 ** (attempt - 1), 2))
+                time.sleep(min(2 ** (attempt - 1), 4))
                 continue
             return {"status": "error", "reason": f"Gemini request failed: {type(exc).__name__}", "attempts": attempt}
         except Exception as exc:
