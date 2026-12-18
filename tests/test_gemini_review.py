@@ -84,7 +84,7 @@ class GeminiReviewTests(unittest.TestCase):
         facts = build_fact_index(self.race)
         valid, reason = _validate_review(review, set(facts), facts)
         self.assertFalse(valid)
-        self.assertIn("2.1", reason)
+        self.assertIn("2.10", reason)
 
     def test_validation_accepts_numeric_claim_from_cited_fact(self):
         review = self._review()
@@ -127,6 +127,19 @@ class GeminiReviewTests(unittest.TestCase):
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["attempts"], 2)
         self.assertEqual(urlopen.call_count, 2)
+
+    @patch("scripts.gemini_review.time.sleep")
+    @patch("scripts.gemini_review.urllib.request.urlopen")
+    def test_retries_503_twice_then_succeeds(self, urlopen, _sleep):
+        urlopen.side_effect = [
+            urllib.error.HTTPError("https://example.invalid", 503, "busy", {}, None),
+            urllib.error.HTTPError("https://example.invalid", 503, "busy", {}, None),
+            self._response(self._success_payload()),
+        ]
+        result = review_race(self.race, self.prediction, api_key="test-key")
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["attempts"], 3)
+        self.assertEqual(urlopen.call_count, 3)
 
     @patch("scripts.gemini_review.time.sleep")
     @patch("scripts.gemini_review.urllib.request.urlopen")
