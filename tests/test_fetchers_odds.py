@@ -51,6 +51,36 @@ class FetchersOddsTests(unittest.TestCase):
             {("02", "3"): [{"combination": "1-2-3", "odds": 45.6}]},
         )
 
+
+    def test_odds_records_rejects_rows_from_a_different_date(self):
+        data = {
+            "odds": [
+                {
+                    "date": "2026-12-17",
+                    "stadium_number": 1,
+                    "number": 1,
+                    "trifecta_odds": {"1": {"2": {"3": 12.5}}},
+                }
+            ]
+        }
+        self.assertEqual(_odds_records(data, expected_date="20261218"), {})
+
+    def test_odds_records_accepts_rows_for_the_requested_date(self):
+        data = {
+            "odds": [
+                {
+                    "date": "2026-12-18",
+                    "stadium_number": 1,
+                    "number": 1,
+                    "trifecta_odds": {"1": {"2": {"3": 12.5}}},
+                }
+            ]
+        }
+        self.assertEqual(
+            _odds_records(data, expected_date="20261218"),
+            {("01", "1"): {"1": {"2": {"3": 12.5}}}},
+        )
+
     def test_odds_records_ignores_rows_without_odds(self):
         self.assertEqual(
             _odds_records([{"stadium_number": 1, "race_number": 1}]),
