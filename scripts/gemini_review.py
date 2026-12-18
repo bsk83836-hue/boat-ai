@@ -261,9 +261,9 @@ def review_race(
         attempt_prompt = prompt
         if last_validation_error:
             attempt_prompt += (
-                "\\n\\n前回の回答は検証で却下されました。必ず修正して再回答してください。"
-                "\\n却下理由: " + last_validation_error
-                + "\\nfact_idsはverified_fact_indexに存在するIDを完全一致でコピーしてください。"
+                "\n\\n前回の回答は検証で却下されました。必ず修正して再回答してください。"
+                "\n却下理由: " + last_validation_error
+                + "\nfact_idsはverified_fact_indexに存在するIDを完全一致でコピーしてください。"
                 "存在しないIDや空白入りIDを作らないでください。"
                 "数値を含む文は、その数値を実際に含むfact_idだけを引用してください。"
                 "根拠が不足する場合はその文を削除し、missing_dataに記載してください。"
