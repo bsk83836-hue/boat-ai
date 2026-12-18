@@ -176,7 +176,15 @@ def _validate_claim_numbers(
     statement = " ".join(
         str(row.get(key, "")) for key in ("analysis", "path", "condition", "statement")
     )
-    unsupported = sorted(_decimal_tokens(statement) - source_numbers)
+    # Gemini may round a cited source value to one decimal place in prose.
+    # Accept exact source decimals or conventional one-decimal rounding only.
+    rounded_source_numbers = set(source_numbers)
+    for token in source_numbers:
+        try:
+            rounded_source_numbers.add(format(Decimal(token).quantize(Decimal("0.1")), "f"))
+        except InvalidOperation:
+            continue
+    unsupported = sorted(_decimal_tokens(statement) - rounded_source_numbers)
     if unsupported:
         return False, (
             f"Gemini {section}[{index}] has numeric claims absent from cited facts: "
