@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 from datetime import datetime, timezone
 from fetchers import load_and_match_races, to_dict
+from prediction_engine import build_prediction
+from gemini_review import review_race
 
 
 def check_ai_secret_presence() -> dict:
@@ -30,6 +32,19 @@ def main() -> int:
     if not bundles:
         errors.append("出走表からレースを1件も抽出できません")
 
+    sample_races = [to_dict(x) for x in bundles[:5]]
+    prediction_previews = [build_prediction(race) for race in sample_races]
+    gemini_reviews = []
+    if os.getenv("GEMINI_API_KEY"):
+        # Limit live API usage in the dry-run to at most three sample races.
+        for race, prediction in zip(sample_races[:3], prediction_previews[:3]):
+            gemini_reviews.append({
+                "race_id": race.get("race_id"),
+                **review_race(race, prediction),
+            })
+    else:
+        gemini_reviews = [{"status": "skipped", "reason": "GEMINI_API_KEY is not configured"}]
+
     report = {
         "mode": "dry-run",
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -51,7 +66,9 @@ def main() -> int:
         "race_count": len(bundles),
         "matched_preview_count": sum(x.preview is not None for x in bundles),
         "matched_odds_count": sum(x.trifecta_odds is not None for x in bundles),
-        "races_sample": [to_dict(x) for x in bundles[:5]],
+        "races_sample": sample_races,
+        "prediction_previews": prediction_previews,
+        "gemini_reviews": gemini_reviews,
         "validation_pending": True,
         "bet_candidates_created": 0,
         "errors": errors,
@@ -59,7 +76,7 @@ def main() -> int:
         "notes": [
             "This stage validates feed access and race-key matching only.",
             "No probabilities, EV, or betting candidates are generated.",
-            "OpenAI/Gemini generation and independent review are not yet implemented.",
+            "Experimental relative ranking is generated for up to five sample races; Gemini independently reviews up to three when GEMINI_API_KEY is configured.",
             "No production JSON or history file is modified."
         ]
     }
