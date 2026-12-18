@@ -2,6 +2,11 @@ name: Deploy BOAT AI Gemini Worker
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/dry-run-pipeline]
+    paths:
+      - "cloudflare/**"
+      - ".github/workflows/deploy_cloudflare_worker.yml"
 
 permissions:
   contents: read
