@@ -1,0 +1,60 @@
+name: Dry-Run Odds Unit Tests
+
+on:
+pull_request:
+branches:
+- feat/dry-run-pipeline
+workflow_dispatch:
+
+permissions:
+contents: read
+
+jobs:
+unittest-fetchers-odds:
+runs-on: ubuntu-latest
+steps:
+- name: Checkout feat/dry-run-pipeline and main history
+uses: actions/checkout@v4
+with:
+ref: feat/dry-run-pipeline
+fetch-depth: 0
+
+  - name: Verify branch and forbidden paths against main
+    run: |
+      set -euo pipefail
+      branch_name="$(git symbolic-ref --quiet --short HEAD || true)"
+      if [ -z "$branch_name" ]; then
+        branch_name="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-}}"
+      fi
+      echo "Resolved branch: ${branch_name:-<unknown>}"
+      git rev-parse HEAD
+      if [ "$branch_name" != "feat/dry-run-pipeline" ]; then
+        echo "ERROR: Current branch must be feat/dry-run-pipeline, got '${branch_name}'." >&2
+        exit 1
+      fi
+      git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+      base_ref="refs/remotes/origin/main"
+      forbidden_paths=(
+        index.html
+        sw.js
+        data/analysis.json
+        data/history/
+      )
+      worktree_dirty="$(git status --short -- "${forbidden_paths[@]}")"
+      if [ -n "$worktree_dirty" ]; then
+        echo "ERROR: Forbidden paths have uncommitted changes:" >&2
+        echo "$worktree_dirty" >&2
+        exit 1
+      fi
+      committed_diff="$(git diff --name-only "${base_ref}...HEAD" -- "${forbidden_paths[@]}")"
+      if [ -n "$committed_diff" ]; then
+        echo "ERROR: Forbidden paths differ from ${base_ref}:" >&2
+        echo "$committed_diff" >&2
+        exit 1
+      fi
+  - name: Set up Python
+    uses: actions/setup-python@v5
+    with:
+      python-version: "3.11"
+  - name: Run unittest (no network)
+    run: python -m unittest tests/test_fetchers_odds.py
