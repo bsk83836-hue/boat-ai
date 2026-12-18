@@ -180,7 +180,7 @@ function jsonResponse(data, status, origin) {
   });
 }
 
-async function verifyTurnstile(token, request, env) {
+async function verifyTurnstile(token, request, expectedHost, env) {
   if (!token || typeof token !== "string" || token.length > 2048) return false;
   const form = new URLSearchParams();
   form.set("secret", env.TURNSTILE_SECRET_KEY);
@@ -194,7 +194,6 @@ async function verifyTurnstile(token, request, env) {
   });
   if (!response.ok) return false;
   const result = await response.json();
-  const expectedHost = new URL(env.ALLOWED_ORIGIN).hostname;
   return result.success === true &&
     result.hostname === expectedHost &&
     result.action === "boat_ai_review";
@@ -211,7 +210,7 @@ function buildPrompt(race, prediction, facts) {
   ].join("\n\n");
 }
 
-async function handleReview(request, env, origin) {
+async function handleReview(request, env, origin, expectedHost) {
   if (!env.GEMINI_API_KEY || !env.TURNSTILE_SECRET_KEY || !env.BOAT_AI_LIMITER) {
     return jsonResponse({ error: "Worker is not configured" }, 503, origin);
   }
@@ -228,7 +227,7 @@ async function handleReview(request, env, origin) {
   let body;
   try { body = JSON.parse(raw); } catch { return jsonResponse({ error: "Invalid JSON" }, 400, origin); }
   try {
-    if (!(await verifyTurnstile(body.turnstileToken, request, env))) {
+    if (!(await verifyTurnstile(body.turnstileToken, request, expectedHost, env))) {
       return jsonResponse({ error: "Human verification failed" }, 403, origin);
     }
     const { race, prediction } = sanitizeRequest(body);
@@ -273,7 +272,8 @@ async function handleReview(request, env, origin) {
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin");
-    const allowedOrigin = env.ALLOWED_ORIGIN;
+    const allowedOrigins = (env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || "").split(",").map(value => value.trim()).filter(Boolean);
+    const allowedOrigin = origin && allowedOrigins.includes(origin) ? origin : null;
     const url = new URL(request.url);
 
     // Public read-only health check; browser navigation has no Origin header.
@@ -284,7 +284,7 @@ export default {
       });
     }
 
-    if (!allowedOrigin || origin !== allowedOrigin) return new Response("Forbidden", { status: 403 });
+    if (!allowedOrigin) return new Response("Forbidden", { status: 403 });
     const corsHeaders = {
       "Access-Control-Allow-Origin": allowedOrigin,
       "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -302,6 +302,6 @@ export default {
     if (!request.headers.get("Content-Type")?.toLowerCase().includes("application/json")) {
       return jsonResponse({ error: "Content-Type must be application/json" }, 415, allowedOrigin);
     }
-    return handleReview(request, env, allowedOrigin);
+    return handleReview(request, env, allowedOrigin, new URL(allowedOrigin).hostname);
   }
 };
