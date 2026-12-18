@@ -6,11 +6,8 @@ import urllib.error
 from unittest.mock import patch
 
 from scripts.gemini_review import (
-    DEFAULT_MODEL,
-    REVIEW_SCHEMA,
-    _validate_review,
-    build_review_prompt,
-    review_race,
+    DEFAULT_MODEL, REVIEW_SCHEMA, _validate_review, build_fact_index,
+    build_review_prompt, review_race,
 )
 
 
@@ -18,62 +15,72 @@ class GeminiReviewTests(unittest.TestCase):
     def setUp(self):
         self.race = {
             "race_id": "20261218-01-01",
-            "date_jst": "20261218",
-            "stadium_code": "01",
-            "race_no": "1",
-            "entries": {"1": {"name": "選手A", "course": 2, "national_win_rate": 6.2}},
-            "preview": {"wind_speed": 4, "wave_height": 3},
+            "entries": {
+                "1": {"entry_number": 1, "name": "選手A", "rank_number_source": "A1",
+                      "national_win_rate": 6.2, "flying_count_source": "F0"}
+            },
+            "preview": {"wind_speed_source": "4m", "wave_height_source": "3cm",
+                        "racers": {"1": {"course_number": 2, "start_timing_source": "F.04",
+                                         "exhibition_time_source": "6.70"}}},
             "trifecta_odds": {"must_not_send": True},
         }
         self.prediction = {"strategy": "イン崩れ警戒", "picks": ["2-3-4"]}
 
-    @staticmethod
-    def _review():
+    def _review(self):
         return {
-            "agreement": "partial",
-            "race_shape": "イン崩れ警戒",
-            "inside_risk": "high",
-            "top_threats": ["2号艇 選手A：入力データの勝率を確認"],
-            "winning_paths": ["2コース差し：スタート優位が維持された場合"],
-            "evidence": ["2号艇の全国勝率6.2"],
-            "missing_data": ["展示タイム"],
-            "confidence": "medium",
-            "critique": "追加情報を確認する必要がある。",
+            "agreement": "partial", "race_shape": "イン崩れ警戒", "inside_risk": "high",
+            "top_threats": [{"analysis": "選手A", "fact_ids": ["L1.name", "L1.actual_course"]}],
+            "winning_paths": [{"path": "差し", "condition": "スタート優位",
+                               "fact_ids": ["L1.exhibition_start"]}],
+            "evidence": [{"statement": "展示STはF.04", "fact_ids": ["L1.exhibition_start"]}],
+            "missing_data": ["オッズ"], "confidence": "medium", "critique": "追加確認が必要。",
         }
 
     @staticmethod
     def _response(payload):
         class FakeResponse:
-            def __enter__(self):
-                return self
-            def __exit__(self, *args):
-                return False
-            def read(self):
-                return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self): return json.dumps(payload, ensure_ascii=False).encode("utf-8")
         return FakeResponse()
 
     def _success_payload(self):
-        return {
-            "candidates": [{
-                "content": {"parts": [{"text": json.dumps(self._review(), ensure_ascii=False)}]}
-            }]
-        }
+        return {"candidates": [{"content": {"parts": [{"text": json.dumps(self._review(), ensure_ascii=False)}]}}]}
 
-    def test_prompt_keeps_course_and_prediction_and_excludes_odds(self):
+    def test_fact_index_preserves_source_format_and_course(self):
+        facts = build_fact_index(self.race)
+        self.assertEqual(facts["L1.exhibition_start"]["value"], "F.04")
+        self.assertEqual(facts["L1.actual_course"]["value"], 2)
+        self.assertEqual(facts["weather.wind_speed"]["value"], "4m")
+
+    def test_prompt_includes_fact_index_and_excludes_odds(self):
         prompt = build_review_prompt(self.race, self.prediction)
-        self.assertIn('"course":2', prompt)
+        self.assertIn("L1.exhibition_start", prompt)
+        self.assertIn("F.04", prompt)
         self.assertIn("イン崩れ警戒", prompt)
         self.assertNotIn("must_not_send", prompt)
-        self.assertIn("具体的な枠・進入", prompt)
+        self.assertIn("fact_ids", prompt)
 
-    def test_review_schema_is_stable(self):
-        self.assertEqual(len(REVIEW_SCHEMA["required"]), 9)
-        self.assertIn("inside_risk", REVIEW_SCHEMA["properties"])
+    def test_schema_requires_fact_ids(self):
+        self.assertIn("fact_ids", REVIEW_SCHEMA["properties"]["evidence"]["items"]["properties"])
 
-    def test_review_validation_rejects_missing_fields(self):
-        valid, reason = _validate_review({"agreement": "agree"})
+    def test_validation_rejects_unknown_fact_ids(self):
+        review = self._review()
+        review["evidence"][0]["fact_ids"] = ["L1.fake_field"]
+        valid, reason = _validate_review(review, set(build_fact_index(self.race)))
         self.assertFalse(valid)
-        self.assertIn("missing fields", reason)
+        self.assertIn("unknown fact_ids", reason)
+
+    def test_validation_rejects_missing_fact_ids(self):
+        review = self._review()
+        review["evidence"][0]["fact_ids"] = []
+        valid, reason = _validate_review(review, set(build_fact_index(self.race)))
+        self.assertFalse(valid)
+        self.assertIn("needs fact_ids", reason)
+
+    def test_validation_accepts_known_fact_ids(self):
+        valid, reason = _validate_review(self._review(), set(build_fact_index(self.race)))
+        self.assertTrue(valid, reason)
 
     def test_missing_key_skips_without_network(self):
         with patch.dict("os.environ", {}, clear=True):
@@ -109,10 +116,7 @@ class GeminiReviewTests(unittest.TestCase):
     @patch("scripts.gemini_review.time.sleep")
     @patch("scripts.gemini_review.urllib.request.urlopen")
     def test_retries_timeout_once_then_succeeds(self, urlopen, _sleep):
-        urlopen.side_effect = [
-            TimeoutError("temporary timeout"),
-            self._response(self._success_payload()),
-        ]
+        urlopen.side_effect = [TimeoutError("temporary timeout"), self._response(self._success_payload())]
         result = review_race(self.race, self.prediction, api_key="test-key")
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["attempts"], 2)
@@ -120,14 +124,12 @@ class GeminiReviewTests(unittest.TestCase):
 
     @patch("scripts.gemini_review.urllib.request.urlopen")
     def test_invalid_model_response_is_reported(self, urlopen):
-        urlopen.return_value = self._response({
-            "candidates": [{"content": {"parts": [{"text": "not-json"}]}}]
-        })
+        urlopen.return_value = self._response({"candidates": [{"content": {"parts": [{"text": "not-json"}]}}]})
         result = review_race(self.race, self.prediction, api_key="test-key")
         self.assertEqual(result["status"], "error")
         self.assertEqual(result["reason"], "Gemini response was not valid JSON")
         self.assertEqual(result["attempts"], 1)
 
 
-if ( __name__ == "__main__" ):
+if __name__ == "__main__":
     unittest.main()
