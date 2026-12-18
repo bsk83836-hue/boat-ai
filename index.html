@@ -72,6 +72,7 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
   <div class="section"><div class="row"><h2>レース分析を始める</h2><span class="tag">MANUAL INPUT</span></div><div class="fieldgrid"><div><label>競艇場</label><select id="venueSelect"></select></div><div><label>レース</label><select id="raceSelect"></select></div></div><button class="btn" style="margin-top:13px" onclick="go('analyze')">レース情報を入力する　→</button></div>
   <div class="section"><h2>AI × オッズ 妙味レーダー</h2><p class="muted">全国の開催レースをAIの艇評価と3連単オッズで比較し、評価順位と市場人気のズレが大きい候補を探します。</p><button class="btn" id="valueRadarBtn" onclick="scanValueRaces()">AI×オッズで妙味候補を探す</button><div id="valueRadar" class="section"></div></div>
   <div class="section"><h2>今日のレースを一括チェック</h2><p class="muted">全国24場の公開データを読み込み、荒れ要素が強いレースと堅めのレースを分類します。</p><button class="btn" id="todayRadarBtn" onclick="scanTodayRaces()">今日の全レースをチェック</button><div id="todayRadar" class="section"></div></div>
+  <div class="section" id="evSection"><div class="row"><h2>EV・Gemini分析</h2><span class="tag">BATCH DATA</span></div><p class="muted">バッチ生成したJSONを読み込みます。ブラウザからGemini APIへ直接接続しません。</p><div class="fieldgrid"><div><label>最低EV（倍率）</label><input id="evMin" type="number" min="0" step="0.05" value="1.05"></div><div><label>1レース予算（円）</label><input id="evBudget" type="number" min="100" step="100" value="1000"></div></div><button class="btn secondary" style="margin-top:10px" onclick="loadBatchAnalysis()">分析JSONを読み込む</button><div id="batchSummary" class="api-status">data/analysis.json を待機中です。</div><div id="batchRaces"></div></div>
   <div class="section"><h2>クイックメニュー</h2><div class="grid"><button class="btn secondary" onclick="go('venues')">▦　24場一覧</button><button class="btn secondary" onclick="go('history')">◷　予想履歴</button><button class="btn secondary" onclick="go('ledger')">￥　収支管理</button><button class="btn secondary" onclick="go('analyze')">◇　AI分析</button></div></div>
   <div class="notice">現在は操作確認用の初期版です。実際の出走表・展示・オッズは未接続です。サンプル予想を実レースの予測として使用しないでください。</div>
 </section>
@@ -903,14 +904,70 @@ function renderRiskStatus(){
  $('riskStatus').textContent='本日の記録：投資 ¥'+spent.toLocaleString()+' ／ 純損失 ¥'+loss.toLocaleString()+'。 '+(notes.join(' ')||'上限・停止ラインを設定できます。');
 }
 
-function copyText(t){if(navigator.clipboard){navigator.clipboard.writeText(t).then(()=>alert('買い目 '+t+' をコピーしました')).catch(()=>alert(t))}else alert(t)}
+function copyText(t){
+ const value=String(t||'');
+ if(navigator.clipboard?.writeText){navigator.clipboard.writeText(value).then(()=>alert('買い目をコピーしました')).catch(()=>fallbackCopy(value));}
+ else fallbackCopy(value);
+}
+function fallbackCopy(value){
+ const ta=document.createElement('textarea');ta.value=value;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();
+ try{document.execCommand('copy');alert('買い目をコピーしました')}catch(e){alert(value)}ta.remove();
+}
+let batchAnalysis=null;
+async function loadBatchAnalysis(){
+ const status=$('batchSummary'),out=$('batchRaces');status.textContent='JSONを読み込み中…';out.innerHTML='';
+ try{
+  const res=await fetch('./data/analysis.json?ts='+Date.now(),{cache:'no-store'});
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  const data=await res.json();
+  if(!Array.isArray(data.races))throw new Error('races配列がありません');
+  batchAnalysis=data;renderBatchAnalysis();
+ }catch(e){status.textContent='分析JSONを読み込めません：'+e.message+'。data/analysis.json を配置してください。'}
+}
+function allocateNoTorigami(picks,budget){
+ const rows=picks.map(p=>({...p,odds:Number(p.odds),prob:Number(p.prob)})).filter(p=>p.odds>1&&p.prob>0&&p.prob<=1);
+ if(!rows.length)return {rows:[],feasible:false,reason:'有効な確率・オッズがありません'};
+ const reciprocal=rows.reduce((sum,p)=>sum+1/p.odds,0);
+ if(reciprocal>=1)return {rows:rows.map(p=>({...p,stake:0})),feasible:false,reason:'全買い目でトリガミを防ぐ資金配分は数学的に成立しません（Σ1/odds ≥ 1）。'};
+ const minTotal=rows.reduce((sum,p)=>sum+1/p.odds,0);
+ const raw=rows.map(p=>({...p,weight:Math.max(0,(p.prob*p.odds-1))*p.prob}));
+ const totalWeight=raw.reduce((sum,p)=>sum+p.weight,0)||raw.length;
+ let stakes=raw.map(p=>Math.max(100,Math.ceil((budget*p.weight/totalWeight)/100)*100));
+ const total=stakes.reduce((a,b)=>a+b,0);
+ if(total>budget)return {rows:rows.map(p=>({...p,stake:0})),feasible:false,reason:'設定予算では最低購入単位とトリガミ防止条件を同時に満たせません。'};
+ for(let i=0;i<rows.length;i++)rows[i].stake=stakes[i];
+ const investment=stakes.reduce((a,b)=>a+b,0);
+ const failures=rows.filter(p=>p.stake*p.odds<investment);
+ if(failures.length)return {rows:rows.map(p=>({...p,stake:0})),feasible:false,reason:'予算内で全買い目のトリガミ防止条件を満たせません。点数を絞るか予算を見直してください。'};
+ return {rows,feasible:true,investment};
+}
+function renderBatchAnalysis(){
+ const data=batchAnalysis||{},summary=data.summary||{},minEV=Math.max(0,Number($('evMin').value||1.05)),budget=Math.max(0,Number($('evBudget').value||1000));
+ $('batchSummary').innerHTML='<div class="review-grid"><div><small>対象レース</small><b>'+Number(summary.races||data.races.length)+'</b></div><div><small>的中率</small><b>'+(summary.hit_rate==null?'—':Number(summary.hit_rate).toFixed(1)+'%')+'</b></div><div><small>回収率</small><b>'+(summary.return_rate==null?'—':Number(summary.return_rate).toFixed(1)+'%')+'</b></div><div><small>純利益</small><b>'+(summary.net_profit==null?'—':'¥'+Number(summary.net_profit).toLocaleString())+'</b></div></div><div class="muted">更新：'+apiEsc(data.generated_at||'日時情報なし')+' · EV基準 '+minEV.toFixed(2)+'</div>';
+ const races=data.races||[];
+ $('batchRaces').innerHTML=races.map((race,idx)=>{
+  const picks=(race.picks||[]).map(p=>({...p,ev:Number(p.ev??(Number(p.prob)*Number(p.odds)))})).filter(p=>Number.isFinite(p.ev)&&p.ev>=minEV&&Number(p.odds)>1&&Number(p.prob)>0&&Number(p.prob)<=1);
+  const alloc=allocateNoTorigami(picks,budget);
+  const comment=race.gemini_comment?'<div class="notice" style="margin:8px 0"><b>Gemini短評</b><br>'+apiEsc(race.gemini_comment)+'</div>':'<div class="muted">Gemini短評：未生成</div>';
+  const rows=alloc.rows.map(p=>'<div class="ticket"><div><b>'+apiEsc(p.combo)+'</b><br><small>確率 '+(p.prob*100).toFixed(1)+'% · オッズ '+p.odds+'倍 · EV '+p.ev.toFixed(2)+'</small></div><b style="font-size:14px">¥'+Number(p.stake||0).toLocaleString()+'</b></div>').join('');
+  const copy=picks.map(p=>p.combo+(alloc.feasible?' ¥'+(alloc.rows.find(x=>x.combo===p.combo)?.stake||0):'')).join('\n');
+  return '<div class="card" style="margin:10px 0"><div class="row"><b>'+apiEsc(race.venue)+' '+apiEsc(race.race_no)+'</b><span class="tag">信頼度 '+apiEsc(race.confidence??'—')+' · 波乱 '+apiEsc(race.volatility??'—')+'</span></div><div class="muted">締切 '+apiEsc(race.deadline||'—')+' · EV通過 '+picks.length+'点</div>'+comment+(alloc.feasible?rows:'<div class="notice">'+apiEsc(alloc.reason)+'</div>')+'<button class="btn secondary" style="margin-top:8px" '+(picks.length?'onclick="copyText('+JSON.stringify(copy).replace(/"/g,'&quot;')+')"':'disabled')+'>買い目・金額を一括コピー</button></div>';
+ }).join('')||'<div class="empty">EV基準を満たす買い目はありません。見送りを推奨します。</div>';
+}
+function renderPerformanceByDateVenue(){
+ const checked=logs.filter(x=>Array.isArray(x.actual)),groups={};
+ checked.forEach(x=>{const day=x.dateISO||x.date||'日付不明',venue=x.venue||'会場不明';for(const [key,label] of [['日別',day],['会場別',venue]]){const k=key+':'+label;groups[k]??={type:key,label,n:0,hits:0,stake:0,payout:0};groups[k].n++;if(x.hit||((x.tickets||[]).some(t=>t.join('-')===(x.actual||[]).join('-'))))groups[k].hits++;if(Number.isFinite(Number(x.stake)))groups[k].stake+=Number(x.stake);if(Number.isFinite(Number(x.payout100)))groups[k].payout+=Number(x.payout100);}});
+ const rows=Object.values(groups).sort((a,b)=>a.type.localeCompare(b.type)||b.n-a.n);
+ return '<div class="card"><h3>日別・会場別実績</h3>'+rows.map(x=>'<div class="ticket"><div><b>'+apiEsc(x.label)+'</b><br><small>'+x.type+' · '+x.n+'レース · 的中率 '+(x.n?Math.round(x.hits/x.n*100):0)+'%</small></div><small>'+(x.stake>0?'回収率 '+(x.payout/x.stake*100).toFixed(1)+'%':'回収率 —（購入額未記録）')+'</small></div>').join('')+'</div>';
+}
+
 function renderHistory(){
  const checked=logs.filter(x=>Array.isArray(x.actual)),hits10=checked.filter(x=>x.hit).length,hits5=checked.filter(x=>x.hitRecommended??((x.tickets||[]).slice(0,5).some(t=>t.join('-')===x.actual.join('-')))).length,rate10=checked.length?Math.round(hits10/checked.length*100):0,rate5=checked.length?Math.round(hits5/checked.length*100):0;
  if($('historySummary'))$('historySummary').innerHTML='<div class="stat"><b>'+checked.length+'</b><span>照合済み</span></div><div class="stat"><b>'+hits5+'</b><span>おすすめ5点 的中</span></div><div class="stat"><b>'+rate5+'%</b><span>おすすめ5点 的中率</span></div><div class="stat"><b>'+rate10+'%</b><span>10点候補 的中率</span></div>';
  const learning=getAdaptiveLearning();
  const attackSamples=learning.attackStarts.reduce((a,b)=>a+b,0),attackCourseNote=learning.attackStarts.map((n,i)=>n?((i+1)+'コース '+n+'件・攻め候補3着内 '+Math.round(learning.attackRates[i]*100)+'%'):null).filter(Boolean).join(' ／ ');
  const learningNote='<div class="notice" style="margin:10px 0">履歴学習：艇番別 '+learning.sample+'レース'+(learning.sample>=24?'（艇番補正を反映中）':'（艇番補正は24レースから開始）')+'。攻め筋レビュー '+attackSamples+'件'+(attackSamples>=12?'（12件以上のコースから小幅補正）':'（コース別12件以上で小幅補正）')+'.'+(attackCourseNote?'<br>'+apiEsc(attackCourseNote):'')+'<br>既存のレビュー情報がない履歴は攻め筋学習の対象外です。</div>';
- $('historyList').innerHTML=learningNote+(logs.length?logs.map(x=>'<div class="card" style="margin:9px 0"><div class="row"><b>'+apiEsc(x.venue)+' '+apiEsc(x.race)+'</b><span class="tag">'+apiEsc(x.date)+'</span></div><p class="muted">'+apiEsc(x.strategy||'')+' · '+ '10点候補／おすすめ5点</p><div class="gold">おすすめ：'+(x.tickets||[]).slice(0,5).map(t=>t.join('-')).join('　/　')+'</div>'+(x.actual?'<div class="notice">実着順 '+x.actual.join('-')+(x.actualCourse?'（進入コース '+x.actualCourse.join('-')+'）':'')+' · '+(x.hit?'予想的中':'予想不的中')+(x.payout100!=null?' · 100円払戻 '+Number(x.payout100).toLocaleString()+'円':'')+'</div>'+(x.predictionReview?'<div class="card" style="margin-top:9px;border-color:#9b7a3c"><b class="gold">AIレース後レビュー</b><div class="ticket"><span>予測した上位3艇が実着3艇に入ったか</span><b>'+(x.predictionReview.rankedTop3Hit?'3艇一致':'不一致')+'</b></div><div class="ticket"><span>AI上位3艇に実際の1着艇がいたか</span><b>'+(x.predictionReview.winnerInTop3?'含まれた':'含まれず')+'</b></div><div class="ticket"><span>攻め候補 '+(x.predictionReview.attackBoat?x.predictionReview.attackBoat+'号艇':'未特定')+'</span><b>'+apiEsc(x.predictionReview.attackOutcome)+'</b></div><small class="muted">狙い方：'+apiEsc(x.predictionReview.strategy)+' · 実着順との照合結果です。決まり手の公式判定ではありません。</small></div>':''):'<div class="api-status">結果未照合（未開催・結果未公開・データ未取得の可能性があります）</div>')+'<button class="btn ghost" style="margin-top:10px" onclick="deleteLog('+Number(x.id)+')">この履歴を削除</button></div>').join(''):'<div class="empty">まだ予想履歴がありません。AI分析から候補を作成してください。</div>');
+ $('historyList').innerHTML=renderPerformanceByDateVenue()+learningNote+(logs.length?logs.map(x=>'<div class="card" style="margin:9px 0"><div class="row"><b>'+apiEsc(x.venue)+' '+apiEsc(x.race)+'</b><span class="tag">'+apiEsc(x.date)+'</span></div><p class="muted">'+apiEsc(x.strategy||'')+' · '+ '10点候補／おすすめ5点</p><div class="gold">おすすめ：'+(x.tickets||[]).slice(0,5).map(t=>t.join('-')).join('　/　')+'</div>'+(x.actual?'<div class="notice">実着順 '+x.actual.join('-')+(x.actualCourse?'（進入コース '+x.actualCourse.join('-')+'）':'')+' · '+(x.hit?'予想的中':'予想不的中')+(x.payout100!=null?' · 100円払戻 '+Number(x.payout100).toLocaleString()+'円':'')+'</div>'+(x.predictionReview?'<div class="card" style="margin-top:9px;border-color:#9b7a3c"><b class="gold">AIレース後レビュー</b><div class="ticket"><span>予測した上位3艇が実着3艇に入ったか</span><b>'+(x.predictionReview.rankedTop3Hit?'3艇一致':'不一致')+'</b></div><div class="ticket"><span>AI上位3艇に実際の1着艇がいたか</span><b>'+(x.predictionReview.winnerInTop3?'含まれた':'含まれず')+'</b></div><div class="ticket"><span>攻め候補 '+(x.predictionReview.attackBoat?x.predictionReview.attackBoat+'号艇':'未特定')+'</span><b>'+apiEsc(x.predictionReview.attackOutcome)+'</b></div><small class="muted">狙い方：'+apiEsc(x.predictionReview.strategy)+' · 実着順との照合結果です。決まり手の公式判定ではありません。</small></div>':''):'<div class="api-status">結果未照合（未開催・結果未公開・データ未取得の可能性があります）</div>')+'<button class="btn ghost" style="margin-top:10px" onclick="deleteLog('+Number(x.id)+')">この履歴を削除</button></div>').join(''):'<div class="empty">まだ予想履歴がありません。AI分析から候補を作成してください。</div>');
 }
 
 function createPostRaceReview(log){
@@ -1051,6 +1108,7 @@ function deleteLog(id){logs=logs.filter(x=>x.id!==id);localStorage.setItem('boat
 function saveResult(){const idx=$('ledgerRace').selectedIndex-1;if(idx<0||!logs[idx]){alert('対象レースを選択してください');return}const stake=Number($('stake').value||0),payout=Number($('payout').value||0);if(stake<0||payout<0){alert('金額を確認してください');return}results.unshift({id:Date.now(),race:logs[idx].venue+' '+logs[idx].race,date:new Date().toLocaleDateString('ja-JP'),stake,payout});localStorage.setItem('boatResults',JSON.stringify(results));$('stake').value='';$('payout').value='';renderLedger();renderRiskStatus()}
 function renderLedger(){const invested=results.reduce((s,x)=>s+x.stake,0),returned=results.reduce((s,x)=>s+x.payout,0),profit=returned-invested;$('invested').textContent='¥'+invested.toLocaleString();$('returned').textContent='¥'+returned.toLocaleString();$('profit').textContent=(profit<0?'−':'')+'¥'+Math.abs(profit).toLocaleString();$('ledgerList').innerHTML=results.length?results.map(x=>`<div class="ticket"><div><b style="font-size:13px">${x.race}</b><br><small>${x.date} · 投資 ¥${x.stake.toLocaleString()} / 払戻 ¥${x.payout.toLocaleString()}</small></div><strong class="${x.payout-x.stake>=0?'gold':''}">${x.payout-x.stake>=0?'+':'−'}¥${Math.abs(x.payout-x.stake).toLocaleString()}</strong></div>`).join(''):'<div class="empty">収支記録はまだありません。</div>'}
 renderRiskStatus();
+if($('evMin'))['evMin','evBudget'].forEach(id=>$(id).addEventListener('change',()=>batchAnalysis&&renderBatchAnalysis()));
 if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script>
 </body></html>
