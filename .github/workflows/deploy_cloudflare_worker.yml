@@ -15,6 +15,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: feat/dry-run-pipeline
+          fetch-depth: 0
 
       - name: Verify protected production files are unchanged
         run: |
