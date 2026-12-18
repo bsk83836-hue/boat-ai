@@ -94,12 +94,19 @@ def _race_key(stadium_number: Any, race_number: Any) -> tuple[str, str]:
     return stadium, race
 
 
-def _odds_records(data: Any) -> dict[tuple[str, str], Any]:
+def _odds_records(data: Any, expected_date: str | None = None) -> dict[tuple[str, str], Any]:
     out: dict[tuple[str, str], Any] = {}
 
     def add(sid: Any, rn: Any, race: Any) -> None:
         if not isinstance(race, dict):
             return
+        # External odds records carry their own race date. When matching a
+        # requested day, reject records from any other date rather than
+        # accidentally attaching stale odds to today's same-numbered race.
+        if expected_date is not None:
+            expected_iso = f"{expected_date[:4]}-{expected_date[4:6]}-{expected_date[6:8]}"
+            if race.get("date") != expected_iso:
+                return
         odds = race.get("odds", {}).get("trifecta") if isinstance(race.get("odds"), dict) else None
         odds = odds or race.get("trifecta_odds")
         if odds is None and isinstance(race.get("odds"), dict):
@@ -179,7 +186,7 @@ def load_and_match_races(date_jst: str | None = None) -> tuple[list[RaceBundle],
             if isinstance(row, dict):
                 preview_by_key[_race_key(row.get("stadium_number"), row.get("number"))] = row
 
-    odds_by_key = _odds_records(odds_data)
+    odds_by_key = _odds_records(odds_data, expected_date=day)
     bundles: list[RaceBundle] = []
     for sid, stadium in _stadiums(program).items():
         if not isinstance(stadium, dict):
