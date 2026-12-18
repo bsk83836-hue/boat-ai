@@ -574,7 +574,7 @@ function getAdaptiveLearning(){
 
 const GEMINI_REVIEW_URL='https://boat-ai-gemini.bsk83836.workers.dev/review';
 const TURNSTILE_SITE_KEY='0x4AAAAAAG2CKdWVnM9ij6qM';
-let geminiReviewPayload=null,geminiTurnstileWidget=null,geminiReviewBusy=false;
+let geminiReviewPayload=null,geminiTurnstileWidget=null,geminiReviewBusy=false,activePredictionLogId=null;
 function prepareGeminiReview(ctx){
  const entries={},racers={};
  for(const row of lastRaceRows){
@@ -593,6 +593,44 @@ async function waitForTurnstile(){
  for(let i=0;i<100;i++){if(window.turnstile&&typeof window.turnstile.render==='function')return;await new Promise(resolve=>setTimeout(resolve,100));}
  throw new Error('本人確認機能の読み込みに失敗しました。ページを再読み込みしてください。');
 }
+function saveGeminiIndependentReview(data){
+ const review=data?.review||{},tickets=Array.isArray(review.independent_tickets)?review.independent_tickets:[];
+ if(!activePredictionLogId||!tickets.length)return false;
+ const log=logs.find(x=>String(x.id)===String(activePredictionLogId));
+ if(!log)return false;
+ log.geminiComparison={model:data.model||null,agreement:review.agreement||null,raceShape:review.race_shape||'',insideRisk:review.inside_risk||'unknown',tickets:tickets.slice(0,5).map(x=>({first:Number(x.first),second:Number(x.second),third:Number(x.third),rationale:String(x.rationale||'')})),savedAt:new Date().toISOString(),result:null};
+ localStorage.setItem('boatLogs',JSON.stringify(logs));
+ renderHistory();
+ return true;
+}
+function evaluateGeminiComparison(log){
+ const g=log.geminiComparison;
+ if(!g||!Array.isArray(g.tickets)||!Array.isArray(log.actual)||log.actual.length<3)return null;
+ const actual=log.actual.slice(0,3).map(Number),key=actual.join('-');
+ const geminiHit=g.tickets.some(t=>[t.first,t.second,t.third].join('-')===key);
+ const boatTickets=(log.tickets||[]).slice(0,5);
+ const boatHit=boatTickets.some(t=>t.map(Number).join('-')===key);
+ const geminiWinner=g.tickets.some(t=>t.first===actual[0]);
+ const boatWinner=boatTickets.some(t=>Number(t[0])===actual[0]);
+ const geminiTop3=g.tickets.some(t=>[t.first,t.second,t.third].every(n=>actual.includes(n)));
+ const boatTop3=boatTickets.some(t=>t.map(Number).every(n=>actual.includes(n)));
+ return {geminiHit,boatHit,geminiWinner,boatWinner,geminiTop3,boatTop3,actual:key};
+}
+function renderGeminiComparisonDashboard(){
+ const rows=logs.filter(x=>x.geminiComparison);
+ const checked=rows.filter(x=>Array.isArray(x.actual)&&evaluateGeminiComparison(x));
+ const stat=key=>checked.filter(x=>evaluateGeminiComparison(x)[key]).length;
+ const rate=n=>checked.length?Math.round(n/checked.length*100)+'%':'—';
+ const hits=stat('geminiHit'),boatHits=stat('boatHit');
+ return '<div class="card" style="margin:10px 0;border-color:#80683a"><div class="row"><h3 style="margin:0;color:var(--gold2)">BOAT AI vs Gemini 成績比較</h3><span class="tag">HEAD TO HEAD</span></div><p class="muted">Gemini最大5点とBOAT AIおすすめ5点を同じレース結果で比較。結果未照合の予想は的中率に含めません。</p><div class="review-grid"><div><small>比較対象</small><b>'+rows.length+'レース</b></div><div><small>結果照合済み</small><b>'+checked.length+'レース</b></div><div><small>BOAT AI おすすめ5点</small><b>'+boatHits+'件 · '+rate(boatHits)+'</b></div><div><small>Gemini 独自5点</small><b>'+hits+'件 · '+rate(hits)+'</b></div><div><small>BOAT AI 3艇捕捉</small><b>'+stat('boatTop3')+'/'+checked.length+'</b></div><div><small>Gemini 3艇捕捉</small><b>'+stat('geminiTop3')+'/'+checked.length+'</b></div></div><div class="notice">ここでの「的中」は3連単の着順完全一致です。3艇捕捉は着順を問わず同じ3艇を1点に含めた割合。回収率はオッズ・購入記録を混ぜず、別途手動確認します。サンプルが少ない間は優劣を断定しません。</div></div>';
+}
+function renderGeminiComparisonForLog(log){
+ const g=log.geminiComparison;if(!g)return '';
+ const verdict=evaluateGeminiComparison(log);
+ const ticketText=g.tickets.map(t=>[t.first,t.second,t.third].join('-')).join(' ／ ');
+ const result=verdict?'<div class="notice">実着 '+verdict.actual+' · BOAT AI '+(verdict.boatHit?'的中':'不的中')+' · Gemini '+(verdict.geminiHit?'的中':'不的中')+'<br>3艇捕捉：BOAT AI '+(verdict.boatTop3?'あり':'なし')+' ／ Gemini '+(verdict.geminiTop3?'あり':'なし')+'</div>':'<div class="api-status">結果照合待ち</div>';
+ return '<div class="ticket" style="display:block;border-color:#80683a"><b class="gold">Gemini独自候補（保存済み）</b><div style="margin-top:6px">'+apiEsc(ticketText)+'</div><small class="muted">見解：'+apiEsc(g.agreement||'—')+' · イン崩れリスク：'+apiEsc(g.insideRisk||'—')+'</small>'+result+'</div>';
+}
 function renderGeminiReview(data){
  const r=data.review||{},tickets=Array.isArray(r.independent_tickets)?r.independent_tickets:[],ticketHtml=tickets.map((x,n)=>'<div class="ticket"><div><small>Gemini独自候補 '+(n+1)+'</small><br><b>'+apiEsc(x.first)+'-'+apiEsc(x.second)+'-'+apiEsc(x.third)+'</b><div class="muted">'+apiEsc(x.rationale)+'</div></div><span class="tag">3連単</span></div>').join(''),list=(items,key,extra)=>Array.isArray(items)&&items.length?items.map(x=>'<li>'+apiEsc(x[key])+(extra?'<div class="muted">'+apiEsc(x[extra])+'</div>':'')+'</li>').join(''):'<li>該当データなし</li>';
  return '<div class="review-card"><div class="row"><b class="gold">Gemini独立分析</b><span class="tag">信頼度目安：'+apiEsc(r.confidence)+'</span></div><div class="review-grid"><div><small>BOAT AIとの見解</small><b>'+apiEsc(({agree:'一致',partial:'一部異なる',disagree:'異なる'})[r.agreement]||r.agreement)+'</b></div><div><small>イン崩れリスク</small><b>'+apiEsc(r.inside_risk)+'</b></div></div><p class="muted">'+apiEsc(r.race_shape)+'</p><h3>Gemini独自の3連単候補（最大5点）</h3><div class="review-ranks">'+(ticketHtml||'<p class="muted">根拠を確認できる候補なし</p>')+'</div><p class="muted">オッズを使わないデータ根拠ベースの候補です。購入判断はオッズや当日の状況を確認して行ってください。</p><h3>警戒したい艇</h3><ul>'+list(r.top_threats,'analysis')+'</ul><h3>成立しうる勝ち筋</h3><ul>'+list(r.winning_paths,'path','condition')+'</ul><h3>根拠</h3><ul>'+list(r.evidence,'statement')+'</ul><h3>不足データ</h3><ul>'+(Array.isArray(r.missing_data)&&r.missing_data.length?r.missing_data.map(x=>'<li>'+apiEsc(x)+'</li>').join(''):'<li>特になし</li>')+'</ul><h3>BOAT AIへの指摘</h3><p class="muted">'+apiEsc(r.critique)+'</p><p class="muted">モデル：'+apiEsc(data.model)+' · 根拠ID '+Number(data.verified_fact_id_count||0)+'件を検証</p></div>';
@@ -608,7 +646,7 @@ async function requestGeminiReview(){
   if(geminiTurnstileWidget!==null){try{window.turnstile.remove(geminiTurnstileWidget)}catch(_){}geminiTurnstileWidget=null;}
   geminiTurnstileWidget=window.turnstile.render(host,{sitekey:TURNSTILE_SITE_KEY,action:'boat_ai_review',execution:'execute',appearance:'interaction-only',
    callback:async token=>{
-    try{out.textContent='本人確認完了。Geminiがレースを検証しています…';const response=await fetch(GEMINI_REVIEW_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...geminiReviewPayload,turnstileToken:token})});const data=await response.json();if(!response.ok){const d=data.diagnostic;const extra=d?'\\n診断ID：'+d.id+'\\nGoogle状態：'+(d.providerStatus||'不明')+'\\n詳細：'+(d.providerMessage||'詳細なし')+'\\nモデル：'+(d.model||'不明')+'\\n試行回数：'+(d.attempts||'不明'):'';throw new Error((data.error||('HTTP '+response.status))+(data.detail?'：'+data.detail:'')+extra);}out.innerHTML=renderGeminiReview(data);}
+    try{out.textContent='本人確認完了。Geminiがレースを検証しています…';const response=await fetch(GEMINI_REVIEW_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...geminiReviewPayload,turnstileToken:token})});const data=await response.json();if(!response.ok){const d=data.diagnostic;const extra=d?'\\n診断ID：'+d.id+'\\nGoogle状態：'+(d.providerStatus||'不明')+'\\n詳細：'+(d.providerMessage||'詳細なし')+'\\nモデル：'+(d.model||'不明')+'\\n試行回数：'+(d.attempts||'不明'):'';throw new Error((data.error||('HTTP '+response.status))+(data.detail?'：'+data.detail:'')+extra);}saveGeminiIndependentReview(data);out.innerHTML=renderGeminiReview(data);}
     catch(error){out.textContent='Geminiレビューに失敗しました：'+(error.message||'通信エラー');}
     finally{geminiReviewBusy=false;if(btn){btn.disabled=false;btn.textContent='もう一度Geminiで検証する';}}
    },
@@ -710,7 +748,7 @@ function generate(){
  const fingerprint=JSON.stringify({scenarioModel:'multi-v2-inner-risk',venue,race,strategy,ratings,names,featureSnapshot,innerAssessment,stretch:Array.from({length:6},(_,i)=>$('stretch'+(i+1)).value),turn:Array.from({length:6},(_,i)=>$('turn'+(i+1)).value),rows:lastRaceRows,players:playerStatsCache,venueTrend:venueTrendCache});
  const prior=logs.find(x=>x.fingerprint===fingerprint);
  lastTickets=prior?prior.tickets:diversified.slice(0,10);
- if(!prior){const id=Date.now(),date=new Date().toLocaleDateString('ja-JP');const rec={id,venue,race,strategy,date,dateISO:new Date(Date.now()+9*60*60*1000).toISOString().slice(0,10),tickets:lastTickets,ratings,names,fingerprint,featureSnapshot,entryCourseMap:featureSnapshot.courseMap};logs.unshift(rec);logs=logs.slice(0,100);localStorage.setItem('boatLogs',JSON.stringify(logs));}
+ if(!prior){const id=Date.now(),date=new Date().toLocaleDateString('ja-JP');const rec={id,venue,race,strategy,date,dateISO:new Date(Date.now()+9*60*60*1000).toISOString().slice(0,10),tickets:lastTickets,ratings,names,fingerprint,featureSnapshot,entryCourseMap:featureSnapshot.courseMap};logs.unshift(rec);logs=logs.slice(0,100);localStorage.setItem('boatLogs',JSON.stringify(logs));}activePredictionLogId=(prior||logs[0])?.id||null;
  const singlePick=lastTickets[0],singleConfidence=singlePick?confidenceFor(singlePick):0;
  const verdictHtml='<div class="card" style="margin:12px 0;border:1px solid #9b7a3c;background:linear-gradient(135deg,#241d10,#121212)"><div class="row"><b>レース判断：'+verdict.name+'</b><strong style="font-size:26px;color:var(--gold2)">'+confidence+'%</strong></div><div style="font-size:13px;line-height:1.7">'+verdict.desc+'</div><small class="muted">AI信頼度目安（的中確率ではありません） · 72%以上=勝負候補／58〜71%=慎重／57%以下=見送り推奨</small></div>';
  $('prediction').innerHTML=`<div class="card"><div class="row"><h2>買い目候補</h2><span class="tag">最大10点</span></div><div class="notice">${dataReady?'直近30走・コース別成績・取得できたモーター／勝率データを加点したルールベース評価です。':'選手分析データが未取得のため、手動評価と枠順を中心にした簡易候補です。先に選手分析ページで直近30走を取得すると成績が反映されます。'} 表示％はデータ充実度と評価のまとまりを示すAI信頼度目安で、的中確率ではありません。オッズを使った期待値判定・実測的中率による校正は未実装です。</div>${verdictHtml}<div class="card" style="margin:12px 0;border-color:#9b7a3c;background:linear-gradient(135deg,#241d10,#121212)"><div class="row"><span class="gold">AIスイチ候補 · 1点</span><span class="tag">最上位評価</span></div><div style="font-size:32px;font-weight:800;color:var(--gold2);letter-spacing:3px;margin:10px 0">${singlePick?singlePick.join('-'):'—'}</div><div class="row"><div><strong style="font-size:25px;color:var(--gold2)">${singleConfidence}%</strong><br><small class="muted">買い目評価目安（的中確率ではありません）</small></div><button class="btn secondary" style="width:auto" onclick="copyText('${singlePick?singlePick.join('-'):''}')">1点コピー</button></div><p class="muted" style="margin-bottom:0">資金を抑えたい場合の候補。順位が低い候補は無理に買わず、見送りも選択肢です。</p></div><h3>艇別評価順位</h3>${score.slice().sort((a,b)=>b.score-a.score).map(x=>{const row=lastRaceRows.find(r=>r.lane===x.lane);return '<div class="ticket"><div><b>'+x.lane+'号艇 '+apiEsc(names[x.lane-1])+'</b><br><small>'+apiEsc(x.parts)+'</small></div><div style="text-align:right"><strong>'+x.grade+'</strong><br><small>'+x.points+'/100</small></div></div>'}).join('')}<p class="muted">${venue} ${race} · ${strategy}</p><h3>AIおすすめ5点</h3><div class="notice">10点候補の評価上位5点を厳選しています。履歴でおすすめ5点と10点候補の的中率を別々に集計します。</div>${lastTickets.slice(0,5).map((t,i)=>`<div class="ticket"><div><small>おすすめ ${i+1}位 · AI評価目安 ${confidenceFor(t)}%</small><br><b>${t.join('-')}</b></div><button class="btn secondary" style="width:auto;padding:8px 12px" onclick="copyText('${t.join('-')}')">コピー</button></div>`).join('')}<h3 style="margin-top:16px">10点の全候補</h3>${lastTickets.slice(5).map((t,i)=>`<div class="ticket"><div><small>追加候補 ${i+6}位</small><br><b>${t.join('-')}</b></div></div>`).join('')}<button class="btn" onclick="go('history')">履歴に保存済み · 履歴を見る</button></div>`;
@@ -1037,7 +1075,7 @@ function renderHistory(){
  const learning=getAdaptiveLearning();
  const attackSamples=learning.attackStarts.reduce((a,b)=>a+b,0),attackCourseNote=learning.attackStarts.map((n,i)=>n?((i+1)+'コース '+n+'件・攻め候補3着内 '+Math.round(learning.attackRates[i]*100)+'%'):null).filter(Boolean).join(' ／ ');
  const learningNote='<div class="notice" style="margin:10px 0">履歴学習：艇番別 '+learning.sample+'レース'+(learning.sample>=24?'（艇番補正を反映中）':'（艇番補正は24レースから開始）')+'。攻め筋レビュー '+attackSamples+'件'+(attackSamples>=12?'（12件以上のコースから小幅補正）':'（コース別12件以上で小幅補正）')+'.'+(attackCourseNote?'<br>'+apiEsc(attackCourseNote):'')+'<br>既存のレビュー情報がない履歴は攻め筋学習の対象外です。</div>';
- $('historyList').innerHTML=renderPerformanceByDateVenue()+learningNote+(logs.length?logs.map(x=>'<div class="card" style="margin:9px 0"><div class="row"><b>'+apiEsc(x.venue)+' '+apiEsc(x.race)+'</b><span class="tag">'+apiEsc(x.date)+'</span></div><p class="muted">'+apiEsc(x.strategy||'')+' · '+ '10点候補／おすすめ5点</p><div class="gold">おすすめ：'+(x.tickets||[]).slice(0,5).map(t=>t.join('-')).join('　/　')+'</div>'+(x.actual?'<div class="notice">実着順 '+x.actual.join('-')+(x.actualCourse?'（進入コース '+x.actualCourse.join('-')+'）':'')+' · '+(x.hit?'予想的中':'予想不的中')+(x.payout100!=null?' · 100円払戻 '+Number(x.payout100).toLocaleString()+'円':'')+'</div>'+(x.predictionReview?'<div class="card" style="margin-top:9px;border-color:#9b7a3c"><b class="gold">AIレース後レビュー</b><div class="ticket"><span>予測した上位3艇が実着3艇に入ったか</span><b>'+(x.predictionReview.rankedTop3Hit?'3艇一致':'不一致')+'</b></div><div class="ticket"><span>AI上位3艇に実際の1着艇がいたか</span><b>'+(x.predictionReview.winnerInTop3?'含まれた':'含まれず')+'</b></div><div class="ticket"><span>攻め候補 '+(x.predictionReview.attackBoat?x.predictionReview.attackBoat+'号艇':'未特定')+'</span><b>'+apiEsc(x.predictionReview.attackOutcome)+'</b></div><small class="muted">狙い方：'+apiEsc(x.predictionReview.strategy)+' · 実着順との照合結果です。決まり手の公式判定ではありません。</small></div>':''):'<div class="api-status">結果未照合（未開催・結果未公開・データ未取得の可能性があります）</div>')+'<button class="btn ghost" style="margin-top:10px" onclick="deleteLog('+Number(x.id)+')">この履歴を削除</button></div>').join(''):'<div class="empty">まだ予想履歴がありません。AI分析から候補を作成してください。</div>');
+ $('historyList').innerHTML=renderPerformanceByDateVenue()+learningNote+(logs.length?logs.map(x=>'<div class="card" style="margin:9px 0"><div class="row"><b>'+apiEsc(x.venue)+' '+apiEsc(x.race)+'</b><span class="tag">'+apiEsc(x.date)+'</span></div><p class="muted">'+apiEsc(x.strategy||'')+' · '+ '10点候補／おすすめ5点</p><div class="gold">おすすめ：'+(x.tickets||[]).slice(0,5).map(t=>t.join('-')).join('　/　')+'</div>'+renderGeminiComparisonForLog(x)+(x.actual?'<div class="notice">実着順 '+x.actual.join('-')+(x.actualCourse?'（進入コース '+x.actualCourse.join('-')+'）':'')+' · '+(x.hit?'予想的中':'予想不的中')+(x.payout100!=null?' · 100円払戻 '+Number(x.payout100).toLocaleString()+'円':'')+'</div>'+(x.predictionReview?'<div class="card" style="margin-top:9px;border-color:#9b7a3c"><b class="gold">AIレース後レビュー</b><div class="ticket"><span>予測した上位3艇が実着3艇に入ったか</span><b>'+(x.predictionReview.rankedTop3Hit?'3艇一致':'不一致')+'</b></div><div class="ticket"><span>AI上位3艇に実際の1着艇がいたか</span><b>'+(x.predictionReview.winnerInTop3?'含まれた':'含まれず')+'</b></div><div class="ticket"><span>攻め候補 '+(x.predictionReview.attackBoat?x.predictionReview.attackBoat+'号艇':'未特定')+'</span><b>'+apiEsc(x.predictionReview.attackOutcome)+'</b></div><small class="muted">狙い方：'+apiEsc(x.predictionReview.strategy)+' · 実着順との照合結果です。決まり手の公式判定ではありません。</small></div>':''):'<div class="api-status">結果未照合（未開催・結果未公開・データ未取得の可能性があります）</div>')+'<button class="btn ghost" style="margin-top:10px" onclick="deleteLog('+Number(x.id)+')">この履歴を削除</button></div>').join(''):'<div class="empty">まだ予想履歴がありません。AI分析から候補を作成してください。</div>');
 }
 
 function createPostRaceReview(log){
@@ -1167,11 +1205,12 @@ function renderHistory(){
  const checked=logs.filter(x=>Array.isArray(x.actual)),hits10=checked.filter(x=>x.hit).length,hits5=checked.filter(x=>x.hitRecommended??((x.tickets||[]).slice(0,5).some(t=>t.join('-')===x.actual.join('-')))).length,rate10=checked.length?Math.round(hits10/checked.length*100):0,rate5=checked.length?Math.round(hits5/checked.length*100):0;
  if($('historySummary'))$('historySummary').innerHTML='<div class="stat"><b>'+checked.length+'</b><span>照合済み</span></div><div class="stat"><b>'+hits5+'</b><span>おすすめ5点 的中</span></div><div class="stat"><b>'+rate5+'%</b><span>おすすめ5点 的中率</span></div><div class="stat"><b>'+rate10+'%</b><span>10点候補 的中率</span></div>';
  renderReviewDashboard();
+ const geminiComparisonHtml=renderGeminiComparisonDashboard();
  const learning=getAdaptiveLearning();
  const attackSamples=learning.attackStarts.reduce((a,b)=>a+b,0),courseSamples=learning.courseStarts.reduce((a,b)=>a+b,0);
  const courseNote=learning.courseStarts.map((n,i)=>n>=18?((i+1)+'コース '+n+'走・3着内 '+Math.round(learning.courseTop3Rates[i]*100)+'%'):null).filter(Boolean).join(' ／ ');
  const learningNote='<div class="notice" style="margin:10px 0">履歴補正：艇番別 '+learning.sample+'レース（各艇12走以上で小幅補正）／進入コース別 '+courseSamples+'走（各コース18走以上で小幅補正）。攻め筋レビュー '+attackSamples+'件。'+(courseNote?'<br>コース実績：'+apiEsc(courseNote):'<br>コース別補正は各コース18走に達したものから開始します。')+'<br>少数データで過剰反応しないよう、過去平均との差を平滑化し補正幅を制限しています。</div>';
- $('historyList').innerHTML=learningNote+(logs.length?logs.map(x=>'<div class="card" style="margin:9px 0"><div class="row"><b>'+apiEsc(x.venue)+' '+apiEsc(x.race)+'</b><span class="tag">'+apiEsc(x.date)+'</span></div><p class="muted">'+apiEsc(x.strategy||'')+' · 10点候補／おすすめ5点</p><div class="gold">おすすめ：'+(x.tickets||[]).slice(0,5).map(t=>t.join('-')).join('　/　')+'</div>'+(x.actual?'<div class="notice">実着順 '+x.actual.join('-')+(x.actualCourse?'（進入コース '+x.actualCourse.join('-')+'）':'')+' · '+(x.hit?'予想的中':'予想不的中')+(x.payout100!=null?' · 100円払戻 '+Number(x.payout100).toLocaleString()+'円':'')+'</div>'+renderPostRaceReview(x):'<div class="api-status">結果未照合（未開催・結果未公開・データ未取得の可能性があります）</div>')+'<button class="btn ghost" style="margin-top:10px" onclick="deleteLog('+Number(x.id)+')">この履歴を削除</button></div>').join(''):'<div class="empty">まだ予想履歴がありません。AI分析から候補を作成してください。</div>');
+ $('historyList').innerHTML=geminiComparisonHtml+learningNote+(logs.length?logs.map(x=>'<div class="card" style="margin:9px 0"><div class="row"><b>'+apiEsc(x.venue)+' '+apiEsc(x.race)+'</b><span class="tag">'+apiEsc(x.date)+'</span></div><p class="muted">'+apiEsc(x.strategy||'')+' · 10点候補／おすすめ5点</p><div class="gold">おすすめ：'+(x.tickets||[]).slice(0,5).map(t=>t.join('-')).join('　/　')+'</div>'+(x.actual?'<div class="notice">実着順 '+x.actual.join('-')+(x.actualCourse?'（進入コース '+x.actualCourse.join('-')+'）':'')+' · '+(x.hit?'予想的中':'予想不的中')+(x.payout100!=null?' · 100円払戻 '+Number(x.payout100).toLocaleString()+'円':'')+'</div>'+renderPostRaceReview(x):'<div class="api-status">結果未照合（未開催・結果未公開・データ未取得の可能性があります）</div>')+'<button class="btn ghost" style="margin-top:10px" onclick="deleteLog('+Number(x.id)+')">この履歴を削除</button></div>').join(''):'<div class="empty">まだ予想履歴がありません。AI分析から候補を作成してください。</div>');
 }
 
 function deleteLog(id){logs=logs.filter(x=>x.id!==id);localStorage.setItem('boatLogs',JSON.stringify(logs));renderHistory()}
