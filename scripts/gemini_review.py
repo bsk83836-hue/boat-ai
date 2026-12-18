@@ -8,13 +8,17 @@ from __future__ import annotations
 
 import json
 import os
+import socket
+import time
 import urllib.error
 import urllib.request
 from typing import Any
 
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
 DEFAULT_MODEL = "gemini-3.8-flash"
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = 20
+MAX_ATTEMPTS = 2
+RETRYABLE_HTTP_STATUS = {429, 500, 502, 503, 504}
 
 RACE_FIELDS = (
     "race_id", "date_jst", "stadium_code", "race_no", "entries", "preview"
@@ -66,7 +70,7 @@ def review_race(
     api_key: str | None = None,
     model: str | None = None,
 ) -> dict[str, Any]:
-    """Call Gemini for an independent review. No API key is ever returned."""
+    """Call Gemini with one bounded retry for transient service/network errors."""
     key = api_key or os.getenv("GEMINI_API_KEY")
     if not key:
         return {"status": "skipped", "reason": "GEMINI_API_KEY is not configured"}
@@ -90,20 +94,55 @@ def review_race(
         },
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-            result = json.loads(response.read().decode("utf-8"))
-        parts = result.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-        text = "\n".join(part.get("text", "") for part in parts if isinstance(part, dict))
-        if not text:
-            return {"status": "error", "reason": "Gemini returned no text"}
+
+    for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            review = json.loads(text)
-        except json.JSONDecodeError:
-            return {"status": "error", "reason": "Gemini response was not valid JSON", "raw_text": text[:4000]}
-        return {"status": "ok", "model": model_id, "review": review}
-    except urllib.error.HTTPError as exc:
-        # Do not expose request headers or the API key in diagnostics.
-        return {"status": "error", "reason": f"Gemini HTTP {exc.code}"}
-    except Exception as exc:
-        return {"status": "error", "reason": f"Gemini request failed: {type(exc).__name__}"}
+            with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+                result = json.loads(response.read().decode("utf-8"))
+            parts = result.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+            response_text = "\n".join(
+                part.get("text", "") for part in parts if isinstance(part, dict)
+            )
+            if not response_text:
+                return {"status": "error", "reason": "Gemini returned no text", "attempts": attempt}
+            try:
+                review = json.loads(response_text)
+            except json.JSONDecodeError:
+                return {
+                    "status": "error",
+                    "reason": "Gemini response was not valid JSON",
+                    "raw_text": response_text[:4000],
+                    "attempts": attempt,
+                }
+            return {
+                "status": "ok",
+                "model": model_id,
+                "attempts": attempt,
+                "review": review,
+            }
+        except urllib.error.HTTPError as exc:
+            if exc.code in RETRYABLE_HTTP_STATUS and attempt < MAX_ATTEMPTS:
+                time.sleep(min(2 ** (attempt - 1), 2))
+                continue
+            return {
+                "status": "error",
+                "reason": f"Gemini HTTP {exc.code}",
+                "attempts": attempt,
+            }
+        except (TimeoutError, socket.timeout, urllib.error.URLError) as exc:
+            if attempt < MAX_ATTEMPTS:
+                time.sleep(min(2 ** (attempt - 1), 2))
+                continue
+            return {
+                "status": "error",
+                "reason": f"Gemini request failed: {type(exc).__name__}",
+                "attempts": attempt,
+            }
+        except Exception as exc:
+            return {
+                "status": "error",
+                "reason": f"Gemini request failed: {type(exc).__name__}",
+                "attempts": attempt,
+            }
+
+    return {"status": "error", "reason": "Gemini request exhausted retries"}
