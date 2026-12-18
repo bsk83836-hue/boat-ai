@@ -1,0 +1,63 @@
+name: BOAT AI Live Feed Dry Run
+
+on:
+  push:
+    branches:
+      - feat/dry-run-pipeline
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "対象日（YYYYMMDD）。空欄なら日本時間の本日"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  live-dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/dry-run-pipeline
+
+      - name: Verify safe branch
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = "feat/dry-run-pipeline"
+          git fetch --no-tags origin main
+          forbidden_paths=(index.html sw.js data/analysis.json data/history/)
+          changed="$(git diff --name-only origin/main...HEAD -- "${forbidden_paths[@]}")"
+          if [ -n "$changed" ]; then
+            echo "Protected production paths changed:"
+            echo "$changed"
+            exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fetch public race feeds and build dry-run report
+        env:
+          TARGET_DATE: ${{ inputs.date }}
+        run: |
+          set -euo pipefail
+          if [ -n "${TARGET_DATE:-}" ]; then
+            python scripts/build_analysis.py --dry-run --date "$TARGET_DATE"
+          else
+            python scripts/build_analysis.py --dry-run
+          fi
+
+      - name: Upload dry-run report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boat-ai-dry-run-report
+          path: artifacts/dry-run-report.json
+          if-no-files-found: warn
+          retention-days: 7
