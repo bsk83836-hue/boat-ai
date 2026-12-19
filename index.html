@@ -572,7 +572,7 @@ function getAdaptiveLearning(){
  return {sample:rows.length,laneWins,laneStarts,laneRates,courseWins,courseTop3,courseStarts,courseTop3Rates,courseWinRates,strategyStats,attackStarts,attackTop3,attackRates:attackTop3.map((w,i)=>attackStarts[i]?w/attackStarts[i]:0)};
 }
 
-const GEMINI_REVIEW_URL='https://boat-ai-gemini.bsk83836.workers.dev/review';
+const GEMINI_REVIEW_URL='https://boat-ai-gemini-preview.bsk83836.workers.dev/review';
 const TURNSTILE_SITE_KEY='0x4AAAAAAG2CKdWVnM9ij6qM';
 let geminiReviewPayload=null,geminiTurnstileWidget=null,geminiReviewBusy=false,activePredictionLogId=null;
 function prepareGeminiReview(ctx){
