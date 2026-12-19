@@ -1,0 +1,100 @@
+name: BOAT AI Live Feed Dry Run
+
+on:
+  push:
+    branches:
+      - feat/dry-run-pipeline
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "対象日（YYYYMMDD）。空欄なら日本時間の本日"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  live-dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/dry-run-pipeline
+          fetch-depth: 0
+
+      - name: Verify safe branch
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = "feat/dry-run-pipeline"
+          git fetch --no-tags origin main
+          # index.html may differ on this development branch; production paths remain protected.
+          forbidden_paths=(sw.js data/analysis.json data/history/)
+          changed="$(git diff --name-only origin/main...HEAD -- "${forbidden_paths[@]}")"
+          if [ -n "$changed" ]; then
+            echo "Protected production paths changed:"
+            echo "$changed"
+            exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fetch public race feeds and build dry-run report
+        env:
+          TARGET_DATE: ${{ inputs.date }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+        run: |
+          set -euo pipefail
+          if [ -n "${TARGET_DATE:-}" ]; then
+            python scripts/build_analysis.py --dry-run --date "$TARGET_DATE"
+          else
+            python scripts/build_analysis.py --dry-run
+          fi
+
+      - name: Upload dry-run report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boat-ai-dry-run-report
+          path: artifacts/dry-run-report.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  deploy-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout development branch only
+        uses: actions/checkout@v4
+        with:
+          ref: feat/dry-run-pipeline
+          fetch-depth: 1
+
+      - name: Prepare isolated static site
+        run: |
+          set -euo pipefail
+          mkdir -p .preview-site/data
+          cp index.html manifest.webmanifest sw.js .preview-site/
+          cp data/analysis.json .preview-site/data/
+
+      - name: Create isolated Pages project if needed
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx --yes wrangler@4 pages project create boat-ai-preview --production-branch feat/dry-run-pipeline
+        continue-on-error: true
+
+      - name: Deploy development preview
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy .preview-site --project-name=boat-ai-preview --branch=feat-dry-run-pipeline
