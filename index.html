@@ -595,8 +595,15 @@ async function waitForTurnstile(){
 }
 function saveGeminiIndependentReview(data){
  const review=data?.review||{},tickets=Array.isArray(review.independent_tickets)?review.independent_tickets:[];
- if(!activePredictionLogId||!tickets.length)return false;
- const log=logs.find(x=>String(x.id)===String(activePredictionLogId));
+ if(!tickets.length)return false;
+ let log=activePredictionLogId?logs.find(x=>String(x.id)===String(activePredictionLogId)):null;
+ if(!log){
+  const race=geminiReviewPayload?.race||{},venue=Object.keys(apiStadiumNumbers).find(name=>String(apiStadiumNumbers[name])===String(race.stadium_code))||$('aVenue')?.value||'';
+  const raceNo=String(race.race_no??$('aRace')?.value??'').replace(/R$/i,'');
+  const date=String(race.date_jst||new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}));
+  log=logs.find(x=>String(x.venue)===venue&&String(x.race).replace(/R$/i,'')===raceNo&&String(x.dateISO||'')===date)||null;
+  if(log)activePredictionLogId=log.id;
+ }
  if(!log)return false;
  log.geminiComparison={model:data.model||null,agreement:review.agreement||null,raceShape:review.race_shape||'',insideRisk:review.inside_risk||'unknown',tickets:tickets.slice(0,5).map(x=>({first:Number(x.first),second:Number(x.second),third:Number(x.third),rationale:String(x.rationale||'')})),savedAt:new Date().toISOString(),result:null};
  localStorage.setItem('boatLogs',JSON.stringify(logs));
@@ -622,7 +629,9 @@ function renderGeminiComparisonDashboard(){
  const stat=key=>checked.filter(x=>evaluateGeminiComparison(x)[key]).length;
  const rate=n=>checked.length?Math.round(n/checked.length*100)+'%':'—';
  const hits=stat('geminiHit'),boatHits=stat('boatHit');
- return '<div class="card" style="margin:10px 0;border-color:#80683a"><div class="row"><h3 style="margin:0;color:var(--gold2)">BOAT AI vs Gemini 成績比較</h3><span class="tag">HEAD TO HEAD</span></div><p class="muted">Gemini最大5点とBOAT AIおすすめ5点を同じレース結果で比較。結果未照合の予想は的中率に含めません。</p><div class="review-grid"><div><small>比較対象</small><b>'+rows.length+'レース</b></div><div><small>結果照合済み</small><b>'+checked.length+'レース</b></div><div><small>BOAT AI おすすめ5点</small><b>'+boatHits+'件 · '+rate(boatHits)+'</b></div><div><small>Gemini 独自5点</small><b>'+hits+'件 · '+rate(hits)+'</b></div><div><small>BOAT AI 3艇捕捉</small><b>'+stat('boatTop3')+'/'+checked.length+'</b></div><div><small>Gemini 3艇捕捉</small><b>'+stat('geminiTop3')+'/'+checked.length+'</b></div></div><div class="notice">ここでの「的中」は3連単の着順完全一致です。3艇捕捉は着順を問わず同じ3艇を1点に含めた割合。回収率はオッズ・購入記録を混ぜず、別途手動確認します。サンプルが少ない間は優劣を断定しません。</div></div>';
+ const waiting=rows.length-checked.length;
+ const emptyNote=rows.length?'':'<div class="notice">比較データがまだありません。予想を作成したあと、同じレースでGemini独立レビューを実行すると買い目が保存されます。レース結果の自動照合後に成績が反映されます。</div>';
+ return '<div class="card" style="margin:10px 0;border-color:#80683a"><div class="row"><h3 style="margin:0;color:var(--gold2)">BOAT AI vs Gemini 成績比較</h3><span class="tag">HEAD TO HEAD</span></div><p class="muted">Gemini最大5点とBOAT AIおすすめ5点を同じレース結果で比較。結果未照合の予想は的中率に含めません。</p><div class="review-grid"><div><small>比較対象</small><b>'+rows.length+'レース</b></div><div><small>結果照合済み</small><b>'+checked.length+'レース</b></div><div><small>結果待ち</small><b>'+waiting+'レース</b></div><div><small>BOAT AI おすすめ5点</small><b>'+boatHits+'件 · '+rate(boatHits)+'</b></div><div><small>Gemini 独自5点</small><b>'+hits+'件 · '+rate(hits)+'</b></div><div><small>BOAT AI 3艇捕捉</small><b>'+stat('boatTop3')+'/'+checked.length+'</b></div><div><small>Gemini 3艇捕捉</small><b>'+stat('geminiTop3')+'/'+checked.length+'</b></div></div>'+emptyNote+'<div class="notice">ここでの「的中」は3連単の着順完全一致です。3艇捕捉は着順を問わず同じ3艇を1点に含めた割合。回収率はオッズ・購入記録を混ぜず、別途手動確認します。サンプルが少ない間は優劣を断定しません。</div></div>';
 }
 function renderGeminiComparisonForLog(log){
  const g=log.geminiComparison;if(!g)return '';
