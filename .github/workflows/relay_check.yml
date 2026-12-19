@@ -16,8 +16,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout
+      - name: Checkout dry-run code
         uses: actions/checkout@v4
+        with:
+          ref: feat/dry-run-pipeline
 
       - name: Set up Python
         uses: actions/setup-python@v5
