@@ -335,7 +335,54 @@ async function handleReview(request, env, origin, expectedHost) {
     const text = result.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("\n") || "";
     let review;
     try { review = JSON.parse(text); } catch { return jsonResponse({ error: "Gemini returned invalid JSON" }, 502, origin); }
-    const validationError = validateReview(review, facts);
+    let validationError = validateReview(review, facts);
+    if (validationError) {
+      // One bounded repair pass: keep strict evidence validation, ask Gemini to
+      // remove or correct unsupported numeric claims rather than weakening checks.
+      const repairPrompt = [
+        buildPrompt(race, prediction, facts),
+        "前回のJSONは検証に失敗しました。必ず修正版のJSONだけを返してください。",
+        "検証エラー: " + validationError,
+        "特にtop_threats、winning_paths、evidenceの数値は、各行のfact_idsが示す値で直接裏付けられる場合だけ残してください。裏付けられない数値・割合・順位・回数は削除し、定性的な説明に直してください。fact_idsも実際に文章を裏付けるIDだけにしてください。",
+        "修正前JSON: " + JSON.stringify(review)
+      ].join("\n\n");
+      const repairBody = JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: repairPrompt }] }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseJsonSchema: GEMINI_SCHEMA,
+          temperature: 0.1,
+          maxOutputTokens: 1800
+        }
+      });
+      const repairResponse = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+          body: repairBody,
+          signal: AbortSignal.timeout(20000)
+        }
+      );
+      if (repairResponse.ok) {
+        const repairedResult = await repairResponse.json();
+        const repairedText = repairedResult.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("\n") || "";
+        try {
+          const repairedReview = JSON.parse(repairedText);
+          const repairedValidationError = validateReview(repairedReview, facts);
+          if (!repairedValidationError) {
+            review = repairedReview;
+            validationError = null;
+          } else {
+            validationError = repairedValidationError;
+          }
+        } catch {
+          validationError = "Gemini returned invalid JSON during evidence repair";
+        }
+      } else {
+        validationError = "Evidence repair request failed; " + validationError;
+      }
+    }
     if (validationError) return jsonResponse({ error: "Review rejected", detail: validationError }, 422, origin);
     return jsonResponse({
       status: "ok",
