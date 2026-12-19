@@ -117,11 +117,20 @@ export function buildFactIndex(race) {
 }
 
 function decimalTokens(value) {
-  const matches = String(value).match(/(?<![A-Za-z])(?:\d+\.\d+|\.\d+)/g) || [];
-  return new Set(matches.map(token => {
-    const number = Number(token);
-    return Number.isFinite(number) ? number.toFixed(2).replace(/0+$/, "").replace(/\.$/, "") : token;
-  }));
+  const text = String(value);
+  const pattern = /(?<![A-Za-z])(?:\d+\.\d+|\.\d+)/g;
+  const tokens = new Set();
+  for (const match of text.matchAll(pattern)) {
+    // A decimal-looking boat number (for example, "6.0号艇") is a lane label,
+    // not a statistical claim that must be present in the cited source data.
+    const suffix = text.slice(match.index + match[0].length);
+    if (/^\s*(?:号艇|号)/.test(suffix)) continue;
+    const number = Number(match[0]);
+    tokens.add(Number.isFinite(number)
+      ? number.toFixed(2).replace(/0+$/, "").replace(/\.$/, "")
+      : match[0]);
+  }
+  return tokens;
 }
 
 function sourceNumericTokens(value) {
@@ -225,7 +234,7 @@ function buildPrompt(race, prediction, facts) {
     "あなたはBOAT AIとは独立した競艇レース分析者です。入力された実データだけを根拠に予想を批判的に検証してください。",
     "枠番と実進入コースを混同せず、イン逃げを無条件に本命視しないでください。まくり・差し・まくり差しと外枠の勝ち筋を成立条件付きで検討してください。",
     "verified_fact_indexは唯一の事実許可リストです。top_threats、winning_paths、evidenceには主張を支えるfact_idsを必ず付け、存在するIDだけを使ってください。",
-    "小数値は引用したsource値と一致させるか、小数第1位に正しく丸めてください。選手名はsource表記を維持してください。根拠がない主張は記載せずmissing_dataへ。",
+    "小数値・実績数値を説明文に書く場合は引用したsource値と一致させるか、小数第1位に正しく丸めてください。艇番は「6号艇」のように表記し、艇番を小数形式にしないでください。選手名はsource表記を維持してください。根拠がない主張は記載せずmissing_dataへ。",
     "展示STのF表記を尊重し、負の数値だけからF判定しないでください。オッズ・期待値・購入判断・確率は生成しないでください。",
     "最初にBOAT AIの予想を見ずに、事実データだけで独立した3連単候補を1〜5点作成してください。各候補は1着・2着・3着の艇番を別々に指定し、同じ艇番を重複させないでください。",
     "独立候補は人気やイン逃げを前提にせず、まくり・差し・まくり差し・イン残り等の成立条件を比較し、根拠が弱い艇を無理に入れないでください。",
