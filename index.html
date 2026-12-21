@@ -106,7 +106,7 @@ footer{text-align:center;color:#6f695f;font-size:10px;padding:22px 0}
 
 <section id="playerAnalysis" class="page"><div class="muted">RACER TENDENCY ANALYSIS</div><h1>選手分析</h1><p class="muted">選択中のレースに出場する6選手の過去直近30走を分析します。決まり手は、その選手が1着になったレースの決まり手を集計します。</p><div class="notice">結果データが確認できたレースを対象にします。30走未満の場合は取得できた件数を表示します。</div><button class="btn" style="margin-top:12px" id="analyzePlayersBtn" onclick="analyzePlayers30()">直近30走を分析する</button><div id="playerAnalysisStatus" class="api-status">先にAI分析で出走表を自動取得してください。</div><div id="playerAnalysisData"></div></section>
 <section id="history" class="page">
-  <div class="muted">PREDICTION LOG</div><h1>予想履歴</h1><p class="muted">予想を端末内に保存し、公開されたレース結果と自動で答え合わせします。</p><button class="btn" onclick="autoCheckResults()">全履歴の結果を自動照合</button><div id="resultCheckStatus" class="api-status">保存した予想の結果を照合できます。レース結果の公開後に実行してください。</div><div id="historySummary" class="stats"></div><div id="historyReviewDashboard" class="section"></div><div id="historyList"></div>
+  <div class="muted">PREDICTION LOG</div><h1>予想履歴</h1><p class="muted">予想を端末内に保存し、公開されたレース結果と自動で答え合わせします。</p><button class="btn" onclick="autoCheckResults()">全履歴の結果を自動照合</button><div id="resultCheckStatus" class="api-status">保存した予想の結果を照合できます。レース結果の公開後に実行してください。</div><div class="row" style="gap:8px;margin-top:10px"><button class="btn secondary" style="flex:1" onclick="exportBoatBackup()">バックアップを保存</button><button class="btn ghost" style="flex:1" onclick="document.getElementById('boatBackupFile').click()">バックアップから復元</button></div><input id="boatBackupFile" type="file" accept="application/json,.json" style="display:none" onchange="importBoatBackup(event)"><div id="backupStatus" class="api-status">予想履歴・Gemini比較・収支・資金管理設定を端末外に保存できます。</div><div id="historySummary" class="stats"></div><div id="historyReviewDashboard" class="section"></div><div id="historyList"></div>
 </section>
 
 <section id="ledger" class="page">
@@ -992,6 +992,36 @@ async function autoCheckResults(){
   out.textContent='照合完了：新たに '+checked+'レースを確認。結果待ち '+waiting+'件'+(failed?'／取得エラー '+failed+'日':'')+'。累計 '+total+'レース中 '+hits+'的中。';
  }catch(e){out.textContent='照合できませんでした：'+(e.message||'通信エラー')+'。時間をおいて再度お試しください。'}
  finally{if(btn){btn.disabled=false;btn.textContent='全履歴の結果を自動照合'}}
+}
+function exportBoatBackup(){
+ try{
+  const payload={format:'BOAT_AI_BACKUP',version:1,createdAt:new Date().toISOString(),data:{
+   boatLogs:JSON.parse(localStorage.getItem('boatLogs')||'[]'),
+   boatResults:JSON.parse(localStorage.getItem('boatResults')||'[]'),
+   boatRiskSettings:JSON.parse(localStorage.getItem('boatRiskSettings')||'{}')
+  }};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='boat-ai-backup-'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+  $('backupStatus').textContent='バックアップを作成しました。ファイルアプリ等に保存してください。';
+ }catch(error){$('backupStatus').textContent='バックアップを作成できませんでした：'+(error.message||'保存エラー');}
+}
+async function importBoatBackup(event){
+ const file=event.target.files?.[0];if(!file)return;
+ try{
+  const backup=JSON.parse(await file.text()),data=backup?.data;
+  if(backup?.format!=='BOAT_AI_BACKUP'||backup?.version!==1||!data||!Array.isArray(data.boatLogs)||!Array.isArray(data.boatResults)||!data.boatRiskSettings||typeof data.boatRiskSettings!=='object'||Array.isArray(data.boatRiskSettings))throw new Error('BOAT AIのバックアップ形式ではありません。');
+  if(!confirm('現在の予想履歴・Gemini比較・収支記録を、バックアップの内容で置き換えます。復元してよろしいですか？'))return;
+  localStorage.setItem('boatLogs',JSON.stringify(data.boatLogs));
+  localStorage.setItem('boatResults',JSON.stringify(data.boatResults));
+  localStorage.setItem('boatRiskSettings',JSON.stringify(data.boatRiskSettings));
+  logs=data.boatLogs;results=data.boatResults;
+  renderHistory();renderLedger();renderRiskStatus();
+  $('backupStatus').textContent='復元しました。予想履歴 '+logs.length+'件・収支記録 '+results.length+'件。';
+ }catch(error){$('backupStatus').textContent='復元できませんでした：'+(error.message||'ファイルを確認してください。');}
+ finally{event.target.value='';}
 }
 function saveRiskSettings(){const limit=Math.max(0,Number($('dailyLimit').value||0)),stop=Math.max(0,Number($('dailyStop').value||0));localStorage.setItem('boatRiskSettings',JSON.stringify({limit,stop}));renderRiskStatus()}
 function renderRiskStatus(){
