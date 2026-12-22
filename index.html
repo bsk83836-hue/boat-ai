@@ -231,16 +231,20 @@ async function loadRaceData(){
    if(fallback){
     const fallbackRacers=Object.fromEntries((fallback.boats||[]).map(b=>[String(b.racer_boat_number),{
      entry_number:b.racer_boat_number,course_number:b.racer_course_number,
-     exhibition_time:Number(b.racer_exhibition_time)>0?b.racer_exhibition_time:null,
+     exhibition_time:Number(b.racer_exhibition_time)>0?Number(b.racer_exhibition_time):null,
      start_timing:b.racer_start_timing,tilt_adjustment:b.racer_tilt_adjustment
     }]));
-    preview={...(preview||{}),wind_speed:fallback.wind_speed??preview?.wind_speed,
-     wind_direction_number:fallback.wind_direction_number??preview?.wind_direction_number,
-     wave_height:fallback.wave_height??preview?.wave_height,
-     air_temperature:fallback.air_temperature??preview?.air_temperature,
-     water_temperature:fallback.water_temperature??preview?.water_temperature,
-     racers:fallbackRacers};
-    previewRacers=preview.racers;
+    const fallbackExhibitionCount=Object.values(fallbackRacers).filter(p=>Number(p?.exhibition_time)>0).length;
+    // 古い予備APIが空・未更新の値を返しても、新APIの展示データを上書きしない。
+    if(fallbackExhibitionCount>=4){
+     preview={...(preview||{}),wind_speed:fallback.wind_speed??preview?.wind_speed,
+      wind_direction_number:fallback.wind_direction_number??preview?.wind_direction_number,
+      wave_height:fallback.wave_height??preview?.wave_height,
+      air_temperature:fallback.air_temperature??preview?.air_temperature,
+      water_temperature:fallback.water_temperature??preview?.water_temperature,
+      racers:fallbackRacers};
+     previewRacers=preview.racers;
+    }
    }
   }
   const rankMap={1:'A1',2:'A2',3:'B1',4:'B2'};
