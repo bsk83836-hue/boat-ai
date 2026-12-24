@@ -336,7 +336,7 @@ test('replay report records third-place misses by exact first-second pair',()=>{
     predictionSnapshot:{modelV2Replay:snapshot},
     actual
   };
-  const report=scoreReplayRecords([log],10);
+  const report=scoreReplayRecords([log],120);
   assert.equal(report.thirdOnlyMisses.length,1);
   assert.deepEqual(report.thirdOnlyMisses[0].actual,actual);
   assert.equal(report.missBreakdownByActualPair[actual.slice(0,2).join('-')].count,1);
