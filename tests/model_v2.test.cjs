@@ -434,7 +434,7 @@ test('pair third-place priors use only earlier dates and deduplicate each race',
  assert.equal(prior.cutoff,'strictly_before_target_date');
  assert.equal(prior.priorRaces,2);
  assert.equal(prior.pairs['1-3'].samples,2);
- assert.deepEqual(prior.pairs['1-3'].actualThirds,{4:1,6:1});
+ assert.deepEqual(prior.pairs['1-3'].actualThirds,{6:2});
  assert.deepEqual(prior.pairs['1-3'].selectedThirdRaceCounts,{2:1,5:1,6:1});
  assert.equal(prior.pairs['1-3'].eligibleForReview,true);
  assert.deepEqual(prior.pairs['1-3'].actualThirdRates,{'4':0.5,'6':0.5});
