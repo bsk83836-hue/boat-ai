@@ -283,7 +283,7 @@ test('historical replay report scores a saved snapshot against its actual finish
   const first=replaySnapshot(snapshot).result.allTickets[0].ticket;
   const log={
     id:1,dateISO:'2026-12-02',venue:'三国',race:2,
-    predictionSnapshot:{modelV2Replay:snapshot},
+    predictionSnapshot:{modelV2Replay:snapshot,tickets:[first]},
     actualResultSnapshot:{finish:first.map((lane,i)=>({place:i+1,lane}))}
   };
   const report=scoreReplayRecords([log],10);
@@ -293,4 +293,7 @@ test('historical replay report scores a saved snapshot against its actual finish
   assert.equal(report.firstSecondPrefix,1);
   assert.equal(report.allThreeUnordered,1);
   assert.equal(report.rates.exactHitRate,100);
+  assert.equal(report.issuedPortfolio.races,1);
+  assert.equal(report.issuedPortfolio.exactHits,1);
+  assert.equal(report.issuedPortfolio.rates.exactHitRate,100);
 });
