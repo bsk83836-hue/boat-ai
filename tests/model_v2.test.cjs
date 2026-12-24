@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { analyze, buildLearningDiagnostics } = require('../boat-ai-engine-v2.js');
+const { analyze, buildLearningDiagnostics, buildFirstPlaceCandidates } = require('../boat-ai-engine-v2.js');
 
 function fixture(){
   const rows = [
@@ -77,24 +77,20 @@ test('does not add a weak center attack boat to first-place candidates',()=>{
   assert.ok(!center.firstPlaceCandidates.includes(4),'a clearly weak attack boat must not be promoted to first-place candidate');
 });
 
-test('promotes a close fourth-ranked center attack boat to first-place candidates',()=>{
-  const input=fixture();
-  input.rows.find(x=>x.lane===3).course=2;
-  input.score.find(x=>x.lane===1).score=50;
-  input.score.find(x=>x.lane===2).score=45;
-  input.score.find(x=>x.lane===5).score=36;
-  input.score.find(x=>x.lane===4).score=20;
-  const attackBoat=input.rows.find(x=>x.lane===4);
-  attackBoat.start=0.01;
-  attackBoat.exhibition=6.78;
-  const result=analyze(input);
-  assert.equal(result.attackScenario.lane,4);
-  const center=result.scenarios.find(x=>x.id==='center');
-  const attackIndex=center.order.findIndex(x=>x.lane===4);
-  assert.equal(attackIndex,3,'fixture must exercise the fourth-ranked expansion branch');
-  assert.ok(center.order[2].scenarioScore-center.order[3].scenarioScore<=8,'fourth-ranked attack must be within eight points of third');
-  assert.ok(center.firstPlaceCandidates.includes(4),'a narrowly fourth-ranked attack boat remains a first-place candidate');
-  assert.ok(center.firstPlaceCandidates.length<=4);
+test('promotes a fourth-ranked center attack boat only within eight points of third',()=>{
+ const scenario={id:'center',order:[{lane:1,scenarioScore:90},{lane:2,scenarioScore:82},{lane:3,scenarioScore:75},{lane:4,scenarioScore:68}]};
+ const attack={lane:4};
+ assert.deepEqual(buildFirstPlaceCandidates(scenario,attack),[1,2,3,4]);
+ scenario.order[3].scenarioScore=66.9;
+ assert.deepEqual(buildFirstPlaceCandidates(scenario,attack),[1,2,3]);
+});
+
+test('does not expand non-center scenarios or promote candidates ranked fifth or lower',()=>{
+ const attack={lane:4};
+ const nonCenter={id:'escape',order:[{lane:1,scenarioScore:90},{lane:2,scenarioScore:80},{lane:3,scenarioScore:70},{lane:4,scenarioScore:69}]};
+ assert.deepEqual(buildFirstPlaceCandidates(nonCenter,attack),[1,2,3]);
+ const fifth={id:'center',order:[{lane:1,scenarioScore:90},{lane:2,scenarioScore:80},{lane:3,scenarioScore:70},{lane:5,scenarioScore:69},{lane:4,scenarioScore:68}]};
+ assert.deepEqual(buildFirstPlaceCandidates(fifth,attack),[1,2,3]);
 });
 test('recognizes a center start advantage without assuming the race outcome',()=>{
   const result=analyze(fixture());
