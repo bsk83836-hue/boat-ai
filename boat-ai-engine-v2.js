@@ -30,6 +30,20 @@
   }
   return candidates;
  }
+ function buildAttackCoverageTicket(scenario,attack,scoreTicket){
+  if(!scenario||scenario.id!=='center'||!attack||typeof scoreTicket!=='function')return null;
+  const lane=Number(attack.lane);
+  const top3=scenario.order.slice(0,3).map(x=>Number(x.lane));
+  if(top3.includes(lane)||!scenario.firstPlaceCandidates?.includes(lane))return null;
+  const others=scenario.order.map(x=>Number(x.lane)).filter(x=>Number.isInteger(x)&&x>=1&&x<=6&&x!==lane);
+  let best=null,bestScore=-Infinity;
+  for(const second of others)for(const third of others){
+   if(second===third)continue;
+   const ticket=[lane,second,third],score=Number(scoreTicket(ticket,'center'));
+   if(Number.isFinite(score)&&score>bestScore){best=ticket;bestScore=score;}
+  }
+  return best;
+ }
  const percentile=(rows,key,higher)=>{
   const valid=rows.filter(x=>num(x[key])!==null).slice().sort((a,b)=>higher?num(b[key])-num(a[key]):num(a[key])-num(b[key]));
   const out={};if(!valid.length)return out;
@@ -152,7 +166,7 @@
    learning
   };
  }
- const api={analyze,buildLearningDiagnostics,buildFirstPlaceCandidates};
+ const api={analyze,buildLearningDiagnostics,buildFirstPlaceCandidates,buildAttackCoverageTicket};
  root.BOATAIEngineV2=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
