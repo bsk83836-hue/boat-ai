@@ -286,7 +286,8 @@ test('historical replay report scores a saved snapshot against its actual finish
   const first=replaySnapshot(snapshot).result.allTickets[0].ticket;
   const log={
     id:1,dateISO:'2026-12-02',venue:'三国',race:2,
-    predictionSnapshot:{modelV2Replay:snapshot,tickets:[first]},
+    predictionSnapshot:{modelV2Replay:snapshot},
+    tickets:[first],
     actualResultSnapshot:{finish:first.map((lane,i)=>({place:i+1,lane}))}
   };
   const report=scoreReplayRecords([log],10);
