@@ -108,6 +108,16 @@ test('applies only bounded scenario-priority learning after 20 reviewed samples'
   assert.equal(result.learning.autoCorrectionEnabled,true);
 });
 
+test('replay accepts saved learning diagnostics without needing the full mutable log list',()=>{
+  const input=fixture();
+  const saved=buildLearningDiagnostics([]);
+  input.learningDiagnostics=saved;
+  input.logs=[{actual:[1,2,3],predictionSnapshot:{},predictionReview:{scenarioResults:[{id:'center',winnerCaught:true,top3Overlap:3}]}}];
+  const result=analyze(input);
+  assert.equal(result.learning,saved);
+  assert.equal(result.learning.reviewedRaces,0);
+});
+
 test('learning diagnostics require at least 20 comparable samples before eligibility',()=>{
   const makeLog=()=>({actual:[1,2,3],predictionSnapshot:{},predictionReview:{scenarioResults:[{id:'center',winnerCaught:true,top3Overlap:3}]}});
   const under=buildLearningDiagnostics(Array.from({length:19},makeLog));
