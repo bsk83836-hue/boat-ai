@@ -18,9 +18,9 @@ function fixture(){
 test('attack candidate requires at least two independent evidence signals',()=>{
   const rows=fixture().rows;
   const median=.14;
-  const weak={...rows[3],composite:30,start:0.10};
+  const weak={...rows[3],composite:30,start:0.10,exhibition:7.20,motor2:10};
   const inside={composite:80};
-  const boats=rows.map((r,i)=>({...r,composite:i===3?30:60}));
+  const boats=rows.map((r,i)=>({...r,composite:i===3?30:60,...(i===3?{exhibition:7.20,motor2:10}:{})}));
   const evidence=buildAttackEvidence(weak,inside,median,boats);
   assert.equal(evidence.eligible,false);
   assert.equal(evidence.confidence,'low');
