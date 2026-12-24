@@ -172,3 +172,14 @@ test('keeps the full inside escape advantage only when no inside-risk signal exi
  assert.equal(getEscapeInsideBonus(2),3);
  assert.equal(getEscapeInsideBonus(3),3);
 });
+
+test('prioritizes a consistently stronger boat in second over third place',()=>{
+ const input=fixture();
+ input.playerStatsCache.B={winRate:.15,top3Rate:.95,courseWinRate:.10,courseTop3Rate:.95,courseStarts:20};
+ input.playerStatsCache.C={winRate:.15,top3Rate:.10,courseWinRate:.10,courseTop3Rate:.10,courseStarts:20};
+ const result=analyze(input);
+ assert.ok(
+  result.scoreTicket([1,2,3],'escape')>result.scoreTicket([1,3,2],'escape'),
+  'the boat with much stronger recent/course top-three consistency should be preferred in second'
+ );
+});
