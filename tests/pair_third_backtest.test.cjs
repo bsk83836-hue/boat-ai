@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { backtestPairThird, dedupe } = require('../scripts/backtest-pair-third.cjs');
+const { backtestPairThird, backtestPortfolioSwap, dedupe } = require('../scripts/backtest-pair-third.cjs');
 
 test('walk-forward pair third backtest excludes same-day and future outcomes', () => {
   const logs = [
@@ -38,4 +38,26 @@ test('backtest clearly identifies its conditional scope and reports insufficient
   assert.match(result.scope, /not a full ticket backtest/);
   assert.equal(result.metrics[20].eligible, 0);
   assert.equal(result.metrics[20].pairTop3Rate, null);
+});
+
+test('fixed-ten portfolio swap uses only prior-day pair outcomes and compares exact hits', () => {
+  const tenTickets = [
+    [1, 2, 3], [1, 2, 4], [1, 3, 2], [1, 3, 4], [1, 4, 2],
+    [1, 4, 3], [2, 1, 3], [2, 1, 4], [2, 3, 1], [6, 5, 4]
+  ];
+  const logs = [
+    { id: 1, dateISO: '2026-12-01', venue: '戸田', race: '1R', actual: [1, 2, 6], tickets: tenTickets },
+    { id: 2, dateISO: '2026-12-01', venue: '津', race: '1R', actual: [1, 2, 6], tickets: tenTickets },
+    { id: 3, dateISO: '2026-12-02', venue: '戸田', race: '1R', actual: [1, 2, 6], tickets: tenTickets }
+  ];
+  const result = backtestPortfolioSwap(logs, [2], 10);
+  const report = result.reports[2];
+  assert.equal(result.sameDayResultsExcludedUntilNextDate, true);
+  assert.equal(report.eligible, 1);
+  assert.equal(report.changed, 1);
+  assert.equal(report.baseline.exactHits, 0);
+  assert.equal(report.candidate.exactHits, 1);
+  assert.equal(report.baseline.prefixHits, 1);
+  assert.equal(report.candidate.prefixHits, 1);
+  assert.match(result.scope, /no production scoring changes/);
 });
