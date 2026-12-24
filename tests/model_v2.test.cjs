@@ -11,7 +11,7 @@ function fixture(){
     {lane:5,course:5,start:0.16,exhibition:6.84,motor2:25,motor3:40,national:5.5,local:5.6,registration:'E'},
     {lane:6,course:6,start:'F.03',exhibition:null,motor2:null,motor3:null,national:5.2,local:5.4,registration:'F'}
   ];
-  const score=rows.map((r,i)=>({lane:r.lane,score:5-i*0.1}));
+  const score=rows.map(r=>({lane:r.lane,score:5}));
   const playerStatsCache={
     A:{winRate:.18,top3Rate:.55,courseWinRate:.14,courseTop3Rate:.48,courseStarts:12},
     B:{winRate:.21,top3Rate:.62,courseWinRate:.23,courseTop3Rate:.65,courseStarts:14},
