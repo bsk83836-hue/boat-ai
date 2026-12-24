@@ -139,7 +139,7 @@
   const baseRows=rows.map(r=>{
    const lane=Number(r.lane),course=validCourse(r.course),p=stats[String(r.registration)]||{};
    const st=num(r.start),start=(st!==null&&st>=0&&st<=0.5)?st:null;
-   return {lane,course,base:scoreByLane[lane]??0,start,exhibition:num(r.exhibition),motor2:num(r.motor2),motor3:num(r.motor3),national:num(r.national),local:num(r.local),recentWin:num(p.winRate),recentTop3:num(p.top3Rate),courseWin:num(p.courseWinRate),courseTop3:num(p.courseTop3Rate),courseStarts:num(p.courseStarts)};
+   return {lane,course,base:scoreByLane[lane]??0,start,exhibition:num(r.exhibition),motor2:num(r.motor2),motor3:num(r.motor3),national:num(r.national),local:num(r.local),recentWin:num(p.winRate),recentTop2:num(p.top2Rate),recentTop3:num(p.top3Rate),courseWin:num(p.courseWinRate),courseTop2:num(p.courseTop2Rate),courseTop3:num(p.courseTop3Rate),courseStarts:num(p.courseStarts)};
   }).filter(x=>Number.isInteger(x.lane)&&x.lane>=1&&x.lane<=6);
   const featureScores={};
   for(const [key,meta] of Object.entries(FEATURES))featureScores[key]=percentile(baseRows,key,meta.high);
@@ -206,7 +206,7 @@
   const role=(boat,kind)=>{
    const common=boat.composite;
    if(kind==='first')return common+(boat.courseWin===null?0:(boat.courseWin-0.16)*22)+(boat.recentWin===null?0:(boat.recentWin-0.15)*14);
-   if(kind==='second')return common+(boat.courseTop3===null?0:(boat.courseTop3-0.5)*19)+(boat.recentTop3===null?0:(boat.recentTop3-0.45)*17);
+   if(kind==='second')return common+(boat.courseTop2===null?0:(boat.courseTop2-0.5)*19)+(boat.recentTop2===null?0:(boat.recentTop2-0.45)*17);
    return common+(boat.courseTop3===null?0:(boat.courseTop3-0.5)*16)+(boat.recentTop3===null?0:(boat.recentTop3-0.45)*14);
   };
   const scoreTicket=(ticket,scenarioId)=>{
