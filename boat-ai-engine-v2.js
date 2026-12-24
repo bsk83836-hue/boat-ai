@@ -160,8 +160,8 @@
   const role=(boat,kind)=>{
    const common=boat.composite;
    if(kind==='first')return common+(boat.courseWin===null?0:(boat.courseWin-0.16)*22)+(boat.recentWin===null?0:(boat.recentWin-0.15)*14);
-   if(kind==='second')return common+(boat.courseTop3===null?0:(boat.courseTop3-0.5)*16)+(boat.recentTop3===null?0:(boat.recentTop3-0.45)*14);
-   return common+(boat.courseTop3===null?0:(boat.courseTop3-0.5)*19)+(boat.recentTop3===null?0:(boat.recentTop3-0.45)*17);
+   if(kind==='second')return common+(boat.courseTop3===null?0:(boat.courseTop3-0.5)*19)+(boat.recentTop3===null?0:(boat.recentTop3-0.45)*17);
+   return common+(boat.courseTop3===null?0:(boat.courseTop3-0.5)*16)+(boat.recentTop3===null?0:(boat.recentTop3-0.45)*14);
   };
   const scoreTicket=(ticket,scenarioId)=>{
    const [a,b,c]=ticket.map(Number),map=Object.fromEntries(boats.map(x=>[x.lane,x]));
