@@ -312,7 +312,7 @@ test('classifies issued ticket misses by the first incorrect finishing position'
     make(1,[[1,2,4]]),
     make(2,[[1,4,3]]),
     make(3,[[2,1,3]]),
-    make(4,[[3,1,2]])
+    make(4,[[3,5,6]])
   ]);
   assert.equal(report.issuedPortfolio.races,4);
   assert.deepEqual(report.issuedPortfolio.missTypes,{
