@@ -1,0 +1,112 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { replaySnapshot } = require('../boat-ai-engine-v2.js');
+
+function actualLanes(log) {
+  const finish = log?.actualResultSnapshot?.finish;
+  if (Array.isArray(finish) && finish.length >= 3) {
+    const ordered = finish.slice().sort((a, b) => Number(a.place) - Number(b.place));
+    const lanes = ordered.slice(0, 3).map(x => Number(x.lane));
+    if (lanes.every(x => Number.isInteger(x) && x >= 1 && x <= 6) && new Set(lanes).size === 3) return lanes;
+  }
+  const actual = Array.isArray(log?.actual) ? log.actual.slice(0, 3).map(Number) : [];
+  return actual.length === 3 && actual.every(x => Number.isInteger(x) && x >= 1 && x <= 6) && new Set(actual).size === 3 ? actual : null;
+}
+
+function dedupeLogs(logs) {
+  const byRace = new Map();
+  for (const log of Array.isArray(logs) ? logs : []) {
+    const key = [log?.dateISO || log?.date || '', log?.venue || '', log?.race || ''].join('|');
+    if (!key.replace(/\|/g, '')) continue;
+    const previous = byRace.get(key);
+    if (!previous || Number(log?.id || 0) > Number(previous?.id || 0)) byRace.set(key, log);
+  }
+  return [...byRace.values()];
+}
+
+function scoreReplayRecords(logs, limit = 10) {
+  const report = {
+    totalUniqueRaces: dedupeLogs(logs).length,
+    replayable: 0,
+    skippedMissingSnapshot: 0,
+    skippedInvalidSnapshot: 0,
+    skippedMissingResult: 0,
+    limit,
+    exactHits: 0,
+    winnerInFirst: 0,
+    firstSecondPrefix: 0,
+    allThreeUnordered: 0,
+    positionCoverage: { first: 0, second: 0, third: 0 },
+    races: []
+  };
+  for (const log of dedupeLogs(logs)) {
+    const snapshot = log?.predictionSnapshot?.modelV2Replay;
+    if (!snapshot) { report.skippedMissingSnapshot++; continue; }
+    const actual = actualLanes(log);
+    if (!actual) { report.skippedMissingResult++; continue; }
+    const replay = replaySnapshot(snapshot);
+    if (!replay.ok) { report.skippedInvalidSnapshot++; continue; }
+    const tickets = (replay.result.allTickets || []).slice(0, limit).map(x => x.ticket.map(Number));
+    const first = replay.result.positionRankings?.first?.map(x => Number(x.lane)) || [];
+    const second = replay.result.positionRankings?.second?.map(x => Number(x.lane)) || [];
+    const third = replay.result.positionRankings?.third?.map(x => Number(x.lane)) || [];
+    const exact = tickets.some(t => t.join('-') === actual.join('-'));
+    const winner = tickets.some(t => t[0] === actual[0]);
+    const prefix = tickets.some(t => t[0] === actual[0] && t[1] === actual[1]);
+    const unordered = tickets.some(t => t.length === 3 && t.every(x => actual.includes(x)));
+    report.replayable++;
+    if (exact) report.exactHits++;
+    if (winner) report.winnerInFirst++;
+    if (prefix) report.firstSecondPrefix++;
+    if (unordered) report.allThreeUnordered++;
+    if (first.includes(actual[0])) report.positionCoverage.first++;
+    if (second.includes(actual[1])) report.positionCoverage.second++;
+    if (third.includes(actual[2])) report.positionCoverage.third++;
+    report.races.push({
+      date: log.dateISO || log.date || null,
+      venue: log.venue || null,
+      race: log.race || null,
+      actual,
+      topTicket: tickets[0] || null,
+      exact,
+      winnerInFirst: winner,
+      firstSecondPrefix: prefix,
+      allThreeUnordered: unordered
+    });
+  }
+  const n = report.replayable;
+  report.rates = n ? {
+    exactHitRate: +(report.exactHits / n * 100).toFixed(1),
+    winnerInFirstRate: +(report.winnerInFirst / n * 100).toFixed(1),
+    firstSecondPrefixRate: +(report.firstSecondPrefix / n * 100).toFixed(1),
+    allThreeUnorderedRate: +(report.allThreeUnordered / n * 100).toFixed(1),
+    positionCoverage: Object.fromEntries(Object.entries(report.positionCoverage).map(([k, v]) => [k, +(v / n * 100).toFixed(1)]))
+  } : null;
+  return report;
+}
+
+if (require.main === module) {
+  const input = process.argv[2];
+  const limitArg = process.argv.find(x => x.startsWith('--limit='));
+  const limit = limitArg ? Math.max(1, Math.min(120, Number(limitArg.split('=')[1]) || 10)) : 10;
+  if (!input) {
+    console.error('使い方: node scripts/replay-v2.cjs <BOAT_AIバックアップ.json> [--limit=10]');
+    process.exitCode = 2;
+  } else {
+    try {
+      const backup = JSON.parse(fs.readFileSync(path.resolve(input), 'utf8'));
+      if (backup?.format !== 'BOAT_AI_BACKUP' || backup?.version !== 1 || !Array.isArray(backup?.data?.boatLogs)) {
+        throw new Error('BOAT AIバックアップ形式ではありません。');
+      }
+      console.log(JSON.stringify(scoreReplayRecords(backup.data.boatLogs, limit), null, 2));
+    } catch (error) {
+      console.error(error.message);
+      process.exitCode = 1;
+    }
+  }
+}
+
+module.exports = { actualLanes, dedupeLogs, scoreReplayRecords };
