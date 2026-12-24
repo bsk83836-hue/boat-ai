@@ -115,6 +115,37 @@
   }
   return out;
  };
+ function buildPairThirdDiagnostics(logs){
+  const pairs={};
+  for(const log of (Array.isArray(logs)?logs:[])){
+   let actual=null;
+   const finish=log?.actualResultSnapshot?.finish;
+   if(Array.isArray(finish)&&finish.length>=3){
+    const ordered=finish.slice().sort((a,b)=>Number(a.place)-Number(b.place));
+    const lanes=ordered.slice(0,3).map(x=>Number(x.lane));
+    if(lanes.every(n=>Number.isInteger(n)&&n>=1&&n<=6)&&new Set(lanes).size===3)actual=lanes;
+   }
+   if(!actual&&Array.isArray(log?.actual)){
+    const lanes=log.actual.slice(0,3).map(Number);
+    if(lanes.length===3&&lanes.every(n=>Number.isInteger(n)&&n>=1&&n<=6)&&new Set(lanes).size===3)actual=lanes;
+   }
+   if(!actual)continue;
+   const key=actual[0]+'-'+actual[1];
+   const row=pairs[key]||(pairs[key]={samples:0,actualThirds:{},selectedThirds:{},prefixCovered:0,exactHits:0});
+   row.samples++;
+   row.actualThirds[actual[2]]=(row.actualThirds[actual[2]]||0)+1;
+   const tickets=Array.isArray(log?.tickets)?log.tickets.map(t=>Array.isArray(t)?t.map(Number):String(t).split(/[-,>]/).map(Number)).filter(t=>t.length===3&&t.every(n=>Number.isInteger(n)&&n>=1&&n<=6)&&new Set(t).size===3):[];
+   const pairTickets=tickets.filter(t=>t[0]===actual[0]&&t[1]===actual[1]);
+   if(pairTickets.length)row.prefixCovered++;
+   if(pairTickets.some(t=>t[2]===actual[2]))row.exactHits++;
+   for(const ticket of pairTickets)row.selectedThirds[ticket[2]]=(row.selectedThirds[ticket[2]]||0)+1;
+  }
+  for(const row of Object.values(pairs)){
+   row.eligibleForReview=row.samples>=20;
+   row.actualThirdRates=Object.fromEntries(Object.entries(row.actualThirds).map(([lane,count])=>[lane,Number((count/row.samples).toFixed(3))]));
+  }
+  return pairs;
+ }
  function buildLearningDiagnostics(logs){
   const reviewed=(Array.isArray(logs)?logs:[]).filter(x=>Array.isArray(x.actual)&&x.actual.length>=3&&x.predictionSnapshot);
   const tags={inner_bias:0,winner_low_rank:0,winner_outside_rank:0,top_pick_not_win:0,attack_missed:0,ticket_ordering:0,ticket_coverage:0};
@@ -130,7 +161,7 @@
   for(const [id,s] of Object.entries(scenario)){
    scenarioSummary[id]={samples:s.n,winnerCaptureRate:s.n?Math.round(s.wins/s.n*100):null,meanTop3Overlap:s.n?Number((s.overlap/s.n).toFixed(2)):null,eligibleForReview:s.n>=20};
   }
-  return {version:1,reviewedRaces:reviewed.length,tags,scenario:scenarioSummary,autoCorrectionEnabled:Object.values(scenarioSummary).some(x=>x.eligibleForReview),reason:'条件別20件以上の実績がある場合だけ、展開シナリオの優先度を最大±2点で補正。艇別評価の補正は別途検証。'};
+  const pairThird=buildPairThirdDiagnostics(logs);\n  return {version:1,reviewedRaces:reviewed.length,tags,scenario:scenarioSummary,pairThird,autoCorrectionEnabled:Object.values(scenarioSummary).some(x=>x.eligibleForReview),reason:'条件別20件以上の実績がある場合だけ、展開シナリオの優先度を最大±2点で補正。ペア別3着分布は診断のみで、現時点では艇別スコアを変更しない。'};
  }
  function analyze(input){
   const rows=Array.isArray(input?.rows)?input.rows:[],scores=Array.isArray(input?.score)?input.score:[];
@@ -236,7 +267,7 @@
   const result=analyze(snapshot);
   return {ok:true,result};
  }
- const api={analyze,replaySnapshot,buildLearningDiagnostics,buildFirstPlaceCandidates,filterQualifiedFirstPlaceLanes,buildDiversifiedTicketPortfolio,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping,getEscapeInsideBonus};
+ const api={analyze,replaySnapshot,buildLearningDiagnostics,buildPairThirdDiagnostics,buildFirstPlaceCandidates,filterQualifiedFirstPlaceLanes,buildDiversifiedTicketPortfolio,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping,getEscapeInsideBonus};
  root.BOATAIEngineV2=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
