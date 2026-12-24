@@ -742,7 +742,7 @@ function generate(){
   const strength=order[0].scenarioScore*0.55+order[1].scenarioScore*0.30+order[2].scenarioScore*0.15;
   return {...def,order,top:order.slice(0,3).map(x=>x.lane),strength,gap};
  }).sort((a,b)=>(a.id===(modelV2?.preferredScenarioId||innerAssessment.scenarioId)?-1:b.id===(modelV2?.preferredScenarioId||innerAssessment.scenarioId)?1:0)||b.strength-a.strength);
- if(modelV2?.scenarios?.length){scenarioSet=scenarioSet.map(sc=>{const v=modelV2.scenarios.find(x=>x.id===sc.id);return v?{...sc,order:v.order.map(x=>({...x,scenarioScore:x.scenarioScore??x.composite??x.score})),top:v.top,strength:v.strength,gap:v.gap}:sc;}).sort((a,b)=>(a.id===innerAssessment.scenarioId?-1:b.id===innerAssessment.scenarioId?1:0)||b.strength-a.strength);}
+ if(modelV2?.scenarios?.length){scenarioSet=scenarioSet.map(sc=>{const v=modelV2.scenarios.find(x=>x.id===sc.id);return v?{...sc,order:v.order.map(x=>({...x,scenarioScore:x.scenarioScore??x.composite??x.score})),top:v.top,strength:v.strength,gap:v.gap}:sc;}).sort((a,b)=>(a.id===(modelV2?.preferredScenarioId||innerAssessment.scenarioId)?-1:b.id===(modelV2?.preferredScenarioId||innerAssessment.scenarioId)?1:0)||b.strength-a.strength);}
  const buildScenarioTickets=sc=>{
   const first=sc.order.slice(0,3).map(x=>x.lane),second=sc.order.slice(0,5).map(x=>x.lane),third=sc.order.map(x=>x.lane),items=[];
   for(const a of first)for(const b of second)for(const c of third)if(a!==b&&a!==c&&b!==c)items.push([a,b,c]);
