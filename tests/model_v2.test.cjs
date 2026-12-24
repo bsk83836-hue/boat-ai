@@ -265,8 +265,8 @@ const { scoreReplayRecords, dedupeLogs } = require('../scripts/replay-v2.cjs');
 test('historical replay report skips old logs without saved V2 inputs and deduplicates races',()=>{
   const logs=[
     {id:1,dateISO:'2026-12-01',venue:'戸田',race:1,actual:[1,2,3]},
-    {id:2,dateISO:'2026-12-01',venue:'戸田',race:1,actual:[1,2,3]},
-    {id:3,dateISO:'2026-12-01',venue:'大村',race:1,actual:[1,2,3]}
+    {id:2,dateISO:'2026-12-01',venue:'戸田',race:1,actual:[1,2,3],tickets:[[1,2,3],[1,3,2]]},
+    {id:3,dateISO:'2026-12-01',venue:'大村',race:1,actual:[1,2,3],tickets:[[1,2,3]]}
   ];
   assert.equal(dedupeLogs(logs).length,2);
   const report=scoreReplayRecords(logs);
@@ -274,6 +274,9 @@ test('historical replay report skips old logs without saved V2 inputs and dedupl
   assert.equal(report.skippedMissingSnapshot,2);
   assert.equal(report.replayable,0);
   assert.equal(report.rates,null);
+  assert.equal(report.issuedPortfolio.races,2);
+  assert.equal(report.issuedPortfolio.exactHits,2);
+  assert.equal(report.issuedPortfolio.rates.exactHitRate,100);
 });
 
 test('historical replay report scores a saved snapshot against its actual finish',()=>{
