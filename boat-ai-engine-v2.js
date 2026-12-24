@@ -24,6 +24,31 @@
   const signals=Math.max(0,Number(riskSignals)||0);
   return signals>=2?3:signals===1?8:13;
  }
+ function buildDiversifiedTicketPortfolio(primaryTickets,firstPlaceLanes,scenarioTicketLists,limit=10){
+  const cap=Math.max(1,Math.min(10,Math.floor(Number(limit)||10)));
+  const primary=Array.isArray(primaryTickets)?primaryTickets:[];
+  const scenarios=Array.isArray(scenarioTicketLists)?scenarioTicketLists:[];
+  const out=[],seen=new Set();
+  const add=t=>{
+   if(out.length>=cap||!Array.isArray(t)||t.length!==3)return;
+   const ticket=t.map(Number);
+   if(ticket.some(n=>!Number.isInteger(n)||n<1||n>6)||new Set(ticket).size!==3)return;
+   const key=ticket.join('-');
+   if(seen.has(key))return;
+   seen.add(key);out.push(ticket);
+  };
+  // Keep the two strongest overall combinations, then reserve one best ticket
+  // for each qualified first-place candidate before scenario diversification.
+  primary.slice(0,2).forEach(add);
+  for(const lane of (Array.isArray(firstPlaceLanes)?firstPlaceLanes:[])){
+   const candidate=primary.find(t=>Array.isArray(t)&&Number(t[0])===Number(lane));
+   if(candidate)add(candidate);
+  }
+  for(const list of scenarios)if(Array.isArray(list)&&list.length)add(list[0]);
+  for(const ticket of primary)add(ticket);
+  for(const list of scenarios)if(Array.isArray(list))for(const ticket of list)add(ticket);
+  return out;
+ }
  function buildFirstPlaceCandidates(scenario,attack){
   const candidates=scenario.order.slice(0,3).map(x=>x.lane);
   if(scenario.id==='center'&&attack&&!candidates.includes(attack.lane)){
@@ -180,7 +205,7 @@
    learning
   };
  }
- const api={analyze,buildLearningDiagnostics,buildFirstPlaceCandidates,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping,getEscapeInsideBonus};
+ const api={analyze,buildLearningDiagnostics,buildFirstPlaceCandidates,buildDiversifiedTicketPortfolio,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping,getEscapeInsideBonus};
  root.BOATAIEngineV2=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
