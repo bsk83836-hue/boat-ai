@@ -106,6 +106,11 @@ test('confidence-gated swap requires support and margin among unseen third lanes
   assert.equal(report.lostExactHits, 0);
   assert.equal(report.gainedUnorderedHits, 1);
   assert.equal(report.lostUnorderedHits, 0);
+  assert.equal(report.decisions.length, 1);
+  assert.deepEqual(report.decisions[0].actual, [1, 2, 6]);
+  assert.deepEqual(report.decisions[0].candidateTicket, [1, 2, 6]);
+  assert.equal(report.decisions[0].baseline.exact, false);
+  assert.equal(report.decisions[0].candidate.exact, true);
   assert.match(result.scope, /confidence measured against other unseen third lanes/);
 });
 
@@ -141,4 +146,7 @@ test('confidence-gated swap explicitly counts when replacing a correct tenth tic
   assert.equal(report.candidate.exactHits, 0);
   assert.equal(report.gainedExactHits, 0);
   assert.equal(report.lostExactHits, 1);
+  assert.equal(report.decisions.length, 1);
+  assert.equal(report.decisions[0].baseline.exact, true);
+  assert.equal(report.decisions[0].candidate.exact, false);
 });
