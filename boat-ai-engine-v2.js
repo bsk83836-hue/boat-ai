@@ -38,7 +38,7 @@
    return Number.isFinite(score)&&score>=baselineScore-allowedLoss;
   });
  }
- function buildDiversifiedTicketPortfolio(primaryTickets,firstPlaceLanes,scenarioTicketLists,limit=10){
+ function buildDiversifiedTicketPortfolio(primaryTickets,firstPlaceLanes,scenarioTicketLists,limit=10,thirdPlaceLanes=[]){
   const cap=Math.max(1,Math.min(10,Math.floor(Number(limit)||10)));
   const primary=Array.isArray(primaryTickets)?primaryTickets:[];
   const scenarios=Array.isArray(scenarioTicketLists)?scenarioTicketLists:[];
@@ -52,10 +52,17 @@
    seen.add(key);out.push(ticket);
   };
   // Keep the two strongest overall combinations, then reserve one best ticket
-  // for each qualified first-place candidate before scenario diversification.
+  // for each qualified first-place candidate.
   primary.slice(0,2).forEach(add);
   for(const lane of (Array.isArray(firstPlaceLanes)?firstPlaceLanes:[])){
    const candidate=primary.find(t=>Array.isArray(t)&&Number(t[0])===Number(lane));
+   if(candidate)add(candidate);
+  }
+  // Reserve coverage for the strongest third-place candidates before scenario
+  // tickets consume the remaining slots. This balances first-place spread with
+  // the third-place ordering weakness seen in historical reviews.
+  for(const lane of (Array.isArray(thirdPlaceLanes)?thirdPlaceLanes:[])){
+   const candidate=primary.find(t=>Array.isArray(t)&&Number(t[2])===Number(lane));
    if(candidate)add(candidate);
   }
   for(const list of scenarios)if(Array.isArray(list)&&list.length)add(list[0]);
