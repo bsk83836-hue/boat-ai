@@ -212,12 +212,12 @@ test('ticket portfolio skips invalid candidates and respects the ten-ticket cap'
  assert.deepEqual(tickets,[[1,2,3],[2,3,4]]);
 });
 
-test('reserves third-place coverage for the strongest candidates before scenario tickets',()=>{
- const primary=[[1,2,3],[1,3,2],[2,1,3],[3,1,2],[4,1,2],[5,1,2],[1,2,4],[1,2,5]];
+test('reserves role-ranked third-place candidates before scenario tickets',()=>{
+ const primary=[[1,2,3],[2,1,3],[1,2,4],[2,1,5],[1,3,6],[2,3,6],[3,1,2],[4,1,2]];
  const scenarios=[[[1,4,5]],[[2,4,6]],[[3,5,6]]];
- const tickets=buildDiversifiedTicketPortfolio(primary,[1,2,3,4],scenarios,10,[3,2]);
- assert.ok(tickets.some(t=>t[2]===3),'third-place candidate 3 should be covered');
- assert.ok(tickets.some(t=>t[2]===2),'third-place candidate 2 should be covered');
+ const tickets=buildDiversifiedTicketPortfolio(primary,[1,2],scenarios,10,[4,5]);
+ assert.ok(tickets.some(t=>t[2]===4),'third-place candidate 4 should be covered');
+ assert.ok(tickets.some(t=>t[2]===5),'third-place candidate 5 should be covered');
  assert.equal(tickets.length,10);
  assert.equal(new Set(tickets.map(t=>t.join('-'))).size,10);
 });
