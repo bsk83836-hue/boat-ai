@@ -55,7 +55,7 @@
   const scoreByLane=Object.fromEntries(scores.map(x=>[Number(x.lane),num(x.score)??0]));
   const baseRows=rows.map(r=>{
    const lane=Number(r.lane),course=validCourse(r.course),p=stats[String(r.registration)]||{};
-   const st=num(r.start),start=(st!==null&&st>=-0.5&&st<=0.5)?st:null;
+   const st=num(r.start),start=(st!==null&&st>=0&&st<=0.5)?st:null;
    return {lane,course,base:scoreByLane[lane]??0,start,exhibition:num(r.exhibition),motor2:num(r.motor2),motor3:num(r.motor3),national:num(r.national),local:num(r.local),recentWin:num(p.winRate),recentTop3:num(p.top3Rate),courseWin:num(p.courseWinRate),courseTop3:num(p.courseTop3Rate),courseStarts:num(p.courseStarts)};
   }).filter(x=>Number.isInteger(x.lane)&&x.lane>=1&&x.lane<=6);
   const featureScores={};
