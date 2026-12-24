@@ -301,3 +301,24 @@ test('historical replay report scores a saved snapshot against its actual finish
   assert.equal(report.issuedPortfolio.exactHits,1);
   assert.equal(report.issuedPortfolio.rates.exactHitRate,100);
 });
+
+
+test('classifies issued ticket misses by the first incorrect finishing position',()=>{
+  const make=(id,tickets)=>({
+    id,dateISO:'2026-12-03',venue:'戸田',race:id,
+    tickets,actual:[1,2,3]
+  });
+  const report=scoreReplayRecords([
+    make(1,[[1,2,4]]),
+    make(2,[[1,4,3]]),
+    make(3,[[2,1,3]]),
+    make(4,[[3,1,2]])
+  ]);
+  assert.equal(report.issuedPortfolio.races,4);
+  assert.deepEqual(report.issuedPortfolio.missTypes,{
+    thirdOnly:1,secondOrOrder:1,allThreeWrongOrder:1,laneSetMiss:1
+  });
+  assert.deepEqual(report.issuedPortfolio.slotCoverage,{
+    first:2,second:2,third:2
+  });
+});
