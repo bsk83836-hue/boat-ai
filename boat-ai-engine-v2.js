@@ -161,7 +161,8 @@
   for(const [id,s] of Object.entries(scenario)){
    scenarioSummary[id]={samples:s.n,winnerCaptureRate:s.n?Math.round(s.wins/s.n*100):null,meanTop3Overlap:s.n?Number((s.overlap/s.n).toFixed(2)):null,eligibleForReview:s.n>=20};
   }
-  const pairThird=buildPairThirdDiagnostics(logs);\n  return {version:1,reviewedRaces:reviewed.length,tags,scenario:scenarioSummary,pairThird,autoCorrectionEnabled:Object.values(scenarioSummary).some(x=>x.eligibleForReview),reason:'条件別20件以上の実績がある場合だけ、展開シナリオの優先度を最大±2点で補正。ペア別3着分布は診断のみで、現時点では艇別スコアを変更しない。'};
+  const pairThird=buildPairThirdDiagnostics(logs);
+  return {version:1,reviewedRaces:reviewed.length,tags,scenario:scenarioSummary,pairThird,autoCorrectionEnabled:Object.values(scenarioSummary).some(x=>x.eligibleForReview),reason:'条件別20件以上の実績がある場合だけ、展開シナリオの優先度を最大±2点で補正。ペア別3着分布は診断のみで、現時点では艇別スコアを変更しない。'};
  }
  function analyze(input){
   const rows=Array.isArray(input?.rows)?input.rows:[],scores=Array.isArray(input?.score)?input.score:[];
