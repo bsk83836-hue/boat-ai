@@ -186,7 +186,7 @@ test('prioritizes a consistently stronger boat in second over third place',()=>{
 
 test('filters first-place coverage candidates by score proximity to the tenth primary ticket',()=>{
  const primary=[[1,2,3],[1,3,2],[2,1,3],[3,1,2],[4,1,2],[5,1,2],[6,1,2],[1,4,2],[2,3,1],[1,5,2],[4,2,1],[5,2,1]];
- const score=t=>({1:100,2:96,3:94,4:92,5:88,6:80}[t[0]]||0);
+ const score=t=>({1:100,2:99,3:97,4:96,5:94,6:80}[t[0]]||0);
  assert.deepEqual(filterQualifiedFirstPlaceLanes(primary,[1,2,3,4,5,6],score,4),[1,2,3,4]);
  assert.deepEqual(filterQualifiedFirstPlaceLanes(primary,[1,2,3,4,5,6],score,10),[1,2,3,4,5]);
 });
