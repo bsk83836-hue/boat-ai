@@ -288,23 +288,32 @@ function candidateEvidence(log, lane) {
   const row = rows.find(item => Number(item?.lane) === lane) || {};
   const exhibitionRow = exhibitionRows.find(item => Number(item?.lane) === lane) || {};
   const motorRow = motorRows.find(item => Number(item?.lane) === lane) || {};
-  const exhibitionValues = rows.map(item => Number(item?.exhibition))
-    .concat(exhibitionRows.map(item => Number(item?.time))).filter(Number.isFinite);
-  const motorValues = rows.map(item => Number(item?.motor2))
-    .concat(motorRows.map(item => Number(item?.two))).filter(Number.isFinite);
-  const exhibition = Number.isFinite(Number(exhibitionRow.time)) ? Number(exhibitionRow.time) : Number.isFinite(Number(row.exhibition)) ? Number(row.exhibition) : null;
-  const motor2 = Number.isFinite(Number(motorRow.two)) ? Number(motorRow.two) : Number.isFinite(Number(row.motor2)) ? Number(row.motor2) : null;
+  const validNumber = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
+  const exhibitionByLane = new Map();
+  const motorByLane = new Map();
+  for (const item of rows) {
+    if (validNumber(item?.exhibition)) exhibitionByLane.set(Number(item.lane), Number(item.exhibition));
+    if (validNumber(item?.motor2)) motorByLane.set(Number(item.lane), Number(item.motor2));
+  }
+  for (const item of exhibitionRows) {
+    if (validNumber(item?.time)) exhibitionByLane.set(Number(item.lane), Number(item.time));
+  }
+  for (const item of motorRows) {
+    if (validNumber(item?.two)) motorByLane.set(Number(item.lane), Number(item.two));
+  }
+  const exhibition = validNumber(exhibitionRow.time) ? Number(exhibitionRow.time) : validNumber(row.exhibition) ? Number(row.exhibition) : null;
+  const motor2 = validNumber(motorRow.two) ? Number(motorRow.two) : validNumber(row.motor2) ? Number(row.motor2) : null;
   const details = Array.isArray(snapshot?.rankedDetails) ? snapshot.rankedDetails : [];
   const modelIndex = details.findIndex(item => Number(item?.lane) === lane);
   const modelDetail = modelIndex >= 0 ? details[modelIndex] : null;
   const startRow = Array.isArray(features?.startTimes) ? features.startTimes.find(item => Number(item?.lane) === lane) : null;
-  const start = Number.isFinite(Number(row.start)) ? Number(row.start) : Number.isFinite(Number(startRow?.start)) ? Number(startRow.start) : null;
+  const start = validNumber(row.start) ? Number(row.start) : validNumber(startRow?.start) ? Number(startRow.start) : null;
   return {
     exhibitionTime: exhibition,
-    exhibitionRank: exhibition === null ? null : 1 + exhibitionValues.filter(value => value < exhibition).length,
+    exhibitionRank: exhibition === null ? null : 1 + [...exhibitionByLane.values()].filter(value => value < exhibition).length,
     start,
     motor2Rate: motor2,
-    motor2Rank: motor2 === null ? null : 1 + motorValues.filter(value => value > motor2).length,
+    motor2Rank: motor2 === null ? null : 1 + [...motorByLane.values()].filter(value => value > motor2).length,
     modelRank: modelIndex >= 0 ? modelIndex + 1 : null,
     modelGrade: modelDetail?.grade || null
   };
