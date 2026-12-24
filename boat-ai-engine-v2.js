@@ -225,6 +225,26 @@
   return {version:1,reviewedRaces:reviewed.length,tags,scenario:scenarioSummary,pairThird,autoCorrectionEnabled:Object.values(scenarioSummary).some(x=>x.eligibleForReview),reason:'条件別20件以上の実績がある場合だけ、展開シナリオの優先度を最大±2点で補正。ペア別3着分布は診断のみで、現時点では艇別スコアを変更しない。'};
  }
 
+ function selectRecommendedFive(tickets,model,scenarioId){
+  const source=Array.isArray(tickets)?tickets.filter(t=>Array.isArray(t)&&t.length===3):[];
+  if(!source.length||!model||typeof model.scoreTicket!=='function')return [];
+  const unique=[...new Map(source.map(t=>[t.join('-'),t.slice()])).values()];
+  const ranked=unique.map(ticket=>({ticket,score:Number(model.scoreTicket(ticket,scenarioId))})).filter(x=>Number.isFinite(x.score)).sort((a,b)=>b.score-a.score||a.ticket.join('-').localeCompare(b.ticket.join('-')));
+  if(!ranked.length)return [];
+  const floor=ranked[0].score-8,eligible=ranked.filter(x=>x.score>=floor),chosen=[],covered={first:new Set(),second:new Set(),third:new Set()};
+  while(chosen.length<5&&eligible.length){
+   let bestIndex=0,bestValue=-Infinity;
+   eligible.forEach((item,index)=>{
+    const [a,b,c]=item.ticket;
+    const diversity=(covered.first.has(a)?0:2.5)+(covered.second.has(b)?0:2)+(covered.third.has(c)?0:1.5);
+    const value=item.score+diversity;
+    if(value>bestValue){bestValue=value;bestIndex=index;}
+   });
+   const picked=eligible.splice(bestIndex,1)[0];chosen.push(picked.ticket);
+   covered.first.add(picked.ticket[0]);covered.second.add(picked.ticket[1]);covered.third.add(picked.ticket[2]);
+  }
+  return chosen;
+ }
  function buildProductionPortfolio(model,limit=10,portfolioContext=null){
   if(!model||!Array.isArray(model.scenarios)||typeof model.scoreTicket!=='function')return [];
   const cap=Math.max(1,Math.min(10,Math.floor(Number(limit)||10)));
@@ -258,7 +278,10 @@
     portfolio[weakest]=candidate;
    }
   }
-  return portfolio.slice(0,cap).map(ticket=>ticket.slice());
+  const capped=portfolio.slice(0,cap).map(ticket=>ticket.slice());
+  const recommended=selectRecommendedFive(capped,model,primary.id);
+  const recommendedKeys=new Set(recommended.map(t=>t.join('-')));
+  return [...recommended,...capped.filter(t=>!recommendedKeys.has(t.join('-')))].slice(0,cap);
  }
  function analyze(input){
   const rows=Array.isArray(input?.rows)?input.rows:[],scores=Array.isArray(input?.score)?input.score:[];
@@ -366,7 +389,7 @@
   const result=analyze(snapshot);
   return {ok:true,result};
  }
- const api={analyze,replaySnapshot,buildProductionPortfolio,buildLearningDiagnostics,buildPairThirdDiagnostics,buildPairThirdPrior,buildFirstPlaceCandidates,filterQualifiedFirstPlaceLanes,buildDiversifiedTicketPortfolio,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping,getEscapeInsideBonus,buildAttackEvidence,upsetScenarioAdjust};
+ const api={analyze,replaySnapshot,buildProductionPortfolio,buildLearningDiagnostics,buildPairThirdDiagnostics,buildPairThirdPrior,buildFirstPlaceCandidates,filterQualifiedFirstPlaceLanes,buildDiversifiedTicketPortfolio,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping,getEscapeInsideBonus,buildAttackEvidence,upsetScenarioAdjust,selectRecommendedFive};
  root.BOATAIEngineV2=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
