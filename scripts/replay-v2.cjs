@@ -43,6 +43,8 @@ function scoreReplayRecords(logs, limit = 10) {
     issuedPortfolio: { races: 0, exactHits: 0, winnerInFirst: 0, firstSecondPrefix: 0, allThreeUnordered: 0, slotCoverage: { first: 0, second: 0, third: 0 }, missTypes: { thirdOnly: 0, secondOrOrder: 0, allThreeWrongOrder: 0, laneSetMiss: 0 } },
     missBreakdownByActualPair: {},
     thirdOnlyMisses: [],
+    issuedMissBreakdownByActualPair: {},
+    issuedThirdOnlyMisses: [],
     races: []
   };
   for (const log of dedupeLogs(logs)) {
@@ -63,8 +65,16 @@ function scoreReplayRecords(logs, limit = 10) {
       if (issuedTickets.some(t => t[1] === actual[1])) report.issuedPortfolio.slotCoverage.second++;
       if (issuedTickets.some(t => t[2] === actual[2])) report.issuedPortfolio.slotCoverage.third++;
       if (!issuedExact) {
-        if (issuedPrefix) report.issuedPortfolio.missTypes.thirdOnly++;
-        else if (issuedWinner) report.issuedPortfolio.missTypes.secondOrOrder++;
+        if (issuedPrefix) {
+          report.issuedPortfolio.missTypes.thirdOnly++;
+          const pairKey = actual.slice(0,2).join('-');
+          const pair = report.issuedMissBreakdownByActualPair[pairKey] || { count: 0, actualThirds: {}, selectedThirds: {} };
+          pair.count++;
+          pair.actualThirds[actual[2]] = (pair.actualThirds[actual[2]] || 0) + 1;
+          for (const ticket of issuedTickets.filter(t => t[0] === actual[0] && t[1] === actual[1])) pair.selectedThirds[ticket[2]] = (pair.selectedThirds[ticket[2]] || 0) + 1;
+          report.issuedMissBreakdownByActualPair[pairKey] = pair;
+          report.issuedThirdOnlyMisses.push({ date: log.dateISO || log.date || null, venue: log.venue || null, race: log.race || null, actual, selectedThirds: issuedTickets.filter(t => t[0] === actual[0] && t[1] === actual[1]).map(t => t[2]) });
+        } else if (issuedWinner) report.issuedPortfolio.missTypes.secondOrOrder++;
         else if (issuedUnordered) report.issuedPortfolio.missTypes.allThreeWrongOrder++;
         else report.issuedPortfolio.missTypes.laneSetMiss++;
       }
