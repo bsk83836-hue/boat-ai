@@ -148,6 +148,46 @@
   }
   return pairs;
  }
+ function buildPairThirdPrior(logs,targetDate,minSamples=20){
+  if(typeof targetDate!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(targetDate))return {targetDate:null,available:false,pairs:{}};
+  const races=new Map();
+  for(const log of (Array.isArray(logs)?logs:[])){
+   const date=String(log?.dateISO||log?.date||'').slice(0,10);
+   if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||date>=targetDate)continue;
+   const venue=String(log?.venue||''),race=String(log?.race||'');
+   const key=[date,venue,race].join('|');
+   const old=races.get(key);
+   if(!old||Number(log?.id||0)>Number(old?.id||0))races.set(key,log);
+  }
+  const pairs={};
+  for(const log of races.values()){
+   let actual=null;
+   const finish=log?.actualResultSnapshot?.finish;
+   if(Array.isArray(finish)&&finish.length>=3){
+    const ordered=finish.slice().sort((a,b)=>Number(a.place)-Number(b.place));
+    const lanes=ordered.slice(0,3).map(x=>Number(x.lane));
+    if(lanes.every(n=>Number.isInteger(n)&&n>=1&&n<=6)&&new Set(lanes).size===3)actual=lanes;
+   }
+   if(!actual&&Array.isArray(log?.actual)){
+    const lanes=log.actual.slice(0,3).map(Number);
+    if(lanes.length===3&&lanes.every(n=>Number.isInteger(n)&&n>=1&&n<=6)&&new Set(lanes).size===3)actual=lanes;
+   }
+   if(!actual)continue;
+   const key=actual[0]+'-'+actual[1];
+   const row=pairs[key]||(pairs[key]={samples:0,actualThirds:{},selectedThirdRaceCounts:{}});
+   row.samples++;
+   row.actualThirds[actual[2]]=(row.actualThirds[actual[2]]||0)+1;
+   const tickets=Array.isArray(log?.tickets)?log.tickets.map(t=>Array.isArray(t)?t.map(Number):String(t).split(/[-,>]/).map(Number)).filter(t=>t.length===3&&t.every(n=>Number.isInteger(n)&&n>=1&&n<=6)&&new Set(t).size===3):[];
+   const selected=new Set(tickets.filter(t=>t[0]===actual[0]&&t[1]===actual[1]).map(t=>t[2]));
+   for(const lane of selected)row.selectedThirdRaceCounts[lane]=(row.selectedThirdRaceCounts[lane]||0)+1;
+  }
+  for(const row of Object.values(pairs)){
+   row.eligibleForReview=row.samples>=Math.max(1,Number(minSamples)||20);
+   row.actualThirdRates=Object.fromEntries(Object.entries(row.actualThirds).map(([lane,count])=>[lane,Number((count/row.samples).toFixed(3))]));
+   row.selectedThirdRaceRates=Object.fromEntries(Object.entries(row.selectedThirdRaceCounts).map(([lane,count])=>[lane,Number((count/row.samples).toFixed(3))]));
+  }
+  return {targetDate,available:true,cutoff:'strictly_before_target_date',minSamples:Math.max(1,Number(minSamples)||20),priorRaces:races.size,pairs};
+ }
  function buildLearningDiagnostics(logs){
   const reviewed=(Array.isArray(logs)?logs:[]).filter(x=>Array.isArray(x.actual)&&x.actual.length>=3&&x.predictionSnapshot);
   const tags={inner_bias:0,winner_low_rank:0,winner_outside_rank:0,top_pick_not_win:0,attack_missed:0,ticket_ordering:0,ticket_coverage:0};
@@ -194,7 +234,7 @@
   const stMedian=median(boats.map(x=>x.start).filter(x=>x!==null));
   const inside=boats.find(x=>x.course===1)||null;
   const rivals=boats.filter(x=>x.course!==null&&x.course!==1);
-  const learning=input?.learningDiagnostics||buildLearningDiagnostics(input?.logs);
+  const learningBase=input?.learningDiagnostics||buildLearningDiagnostics(input?.logs);\n  const pairThirdPrior=input?.raceDate?buildPairThirdPrior(input?.logs,input.raceDate):null;\n  const learning={...learningBase,pairThirdPrior};
   const insideStartRisk=inside&&inside.start!==null&&stMedian!==null&&inside.start>=stMedian+0.04;
   const centerEarly=boats.some(x=>(x.course===3||x.course===4)&&x.start!==null&&stMedian!==null&&x.start<=stMedian-0.025);
   const insideExh=inside?.exhibition,exhValues=boats.map(x=>x.exhibition).filter(x=>x!==null);
@@ -270,7 +310,7 @@
   const result=analyze(snapshot);
   return {ok:true,result};
  }
- const api={analyze,replaySnapshot,buildLearningDiagnostics,buildPairThirdDiagnostics,buildFirstPlaceCandidates,filterQualifiedFirstPlaceLanes,buildDiversifiedTicketPortfolio,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping,getEscapeInsideBonus};
+ const api={analyze,replaySnapshot,buildLearningDiagnostics,buildPairThirdDiagnostics,buildPairThirdPrior,buildFirstPlaceCandidates,filterQualifiedFirstPlaceLanes,buildDiversifiedTicketPortfolio,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping,getEscapeInsideBonus};
  root.BOATAIEngineV2=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
