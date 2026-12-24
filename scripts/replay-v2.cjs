@@ -31,6 +31,8 @@ function scoreReplayRecords(logs, limit = 10) {
   const report = {
     totalUniqueRaces: dedupeLogs(logs).length,
     replayable: 0,
+    modelVersions: {},
+    snapshotVersions: {},
     skippedMissingSnapshot: 0,
     legacyPartialSnapshots: 0,
     skippedInvalidSnapshot: 0,
@@ -99,6 +101,10 @@ function scoreReplayRecords(logs, limit = 10) {
       if (legacyFeature && Array.isArray(legacyRanking) && legacyRanking.length) report.legacyPartialSnapshots++;
       continue;
     }
+    const modelVersion = String(snapshot.modelVersion || 'unversioned');
+    const snapshotVersion = String(snapshot.snapshotVersion || 'unversioned');
+    report.modelVersions[modelVersion] = (report.modelVersions[modelVersion] || 0) + 1;
+    report.snapshotVersions[snapshotVersion] = (report.snapshotVersions[snapshotVersion] || 0) + 1;
     const replay = replaySnapshot(snapshot);
     if (!replay.ok) { report.skippedInvalidSnapshot++; continue; }
     const tickets = buildProductionPortfolio(replay.result, limit, snapshot.portfolioContext || null);
