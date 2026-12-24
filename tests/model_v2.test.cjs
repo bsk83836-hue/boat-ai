@@ -347,3 +347,17 @@ test('replay report records third-place misses by exact first-second pair',()=>{
   assert.ok(report.missBreakdownByActualPair[actual.slice(0,2).join('-')].count>=1);
   assert.ok(report.thirdOnlyMisses[0].selectedThirds.length>=1);
 });
+
+
+test('issued historical tickets retain third-place misses grouped by exact first-second pair',()=>{
+  const report=scoreReplayRecords([{
+    id:1,dateISO:'2026-12-05',venue:'戸田',race:2,
+    actual:[1,2,3],
+    tickets:[[1,2,4],[1,2,5],[1,3,2]]
+  }],10);
+  assert.equal(report.issuedPortfolio.missTypes.thirdOnly,1);
+  assert.equal(report.issuedThirdOnlyMisses.length,1);
+  assert.equal(report.issuedMissBreakdownByActualPair['1-2'].count,1);
+  assert.deepEqual(report.issuedMissBreakdownByActualPair['1-2'].actualThirds,{3:1});
+  assert.deepEqual(report.issuedMissBreakdownByActualPair['1-2'].selectedThirds,{4:1,5:1});
+});
