@@ -225,7 +225,7 @@
   for(let a=1;a<=6;a++)for(let b=1;b<=6;b++)for(let c=1;c<=6;c++)if(a!==b&&a!==c&&b!==c)allTickets.push([a,b,c]);
   const ticketRankings=allTickets.map(ticket=>({ticket,score:scoreTicket(ticket,scenarioRows[0]?.id)})).sort((a,b)=>b.score-a.score);
   return {
-   version:'2.0.0',boats,scenarios:scenarioRows,preferredScenarioId,scoreTicket,allTickets:ticketRankings,
+   version:'2.0.0',boats,scenarios:scenarioRows,preferredScenarioId,scoreTicket,positionRankings,allTickets:ticketRankings,
    attackScenario:attack,insideRisk:{signals:riskSignals,escapeInsideBonus,insideStartRisk:!!insideStartRisk,insideExhibitionRisk:!!insideExhRisk,insideCourseRisk:!!insideCourseRisk,centerEarly:!!centerEarly,knownActualCourses:boats.filter(x=>x.course!==null).length},
    coverage:{boats:boats.length,meanFeatures:boats.length?Number((boats.reduce((s,x)=>s+x.coverage,0)/boats.length).toFixed(1)):0,exhibition:boats.filter(x=>x.exhibition!==null).length,start:boats.filter(x=>x.start!==null).length,motor:boats.filter(x=>x.motor2!==null||x.motor3!==null).length,knownCourses:boats.filter(x=>x.course!==null).length},
    learning
