@@ -36,7 +36,7 @@ test('unknown actual courses are never inferred from lane in legacy attack or le
 
 test('V2 scenario candidates and position scoring are wired into live ticket generation', () => {
   const html = fs.readFileSync('index.html', 'utf8');
-  assert.ok(html.includes('first:(sc.firstPlaceCandidates?.length?sc.firstPlaceCandidates:sc.order.slice(0,3).map(x=>x.lane))'));
+  assert.ok(html.includes('const first=(sc.firstPlaceCandidates?.length?sc.firstPlaceCandidates:sc.order.slice(0,3).map(x=>x.lane))'));
   assert.ok(html.includes('modelV2.scoreTicket(t,sc.id)'));
   assert.ok(html.includes('modelV2.scoreTicket(t,scenarioSet[0]?.id)'));
 });
