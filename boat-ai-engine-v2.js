@@ -160,7 +160,7 @@
   const stMedian=median(boats.map(x=>x.start).filter(x=>x!==null));
   const inside=boats.find(x=>x.course===1)||null;
   const rivals=boats.filter(x=>x.course!==null&&x.course!==1);
-  const learning=buildLearningDiagnostics(input?.logs);
+  const learning=input?.learningDiagnostics||buildLearningDiagnostics(input?.logs);
   const insideStartRisk=inside&&inside.start!==null&&stMedian!==null&&inside.start>=stMedian+0.04;
   const centerEarly=boats.some(x=>(x.course===3||x.course===4)&&x.start!==null&&stMedian!==null&&x.start<=stMedian-0.025);
   const insideExh=inside?.exhibition,exhValues=boats.map(x=>x.exhibition).filter(x=>x!==null);
