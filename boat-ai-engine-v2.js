@@ -47,7 +47,7 @@
   for(const [id,s] of Object.entries(scenario)){
    scenarioSummary[id]={samples:s.n,winnerCaptureRate:s.n?Math.round(s.wins/s.n*100):null,meanTop3Overlap:s.n?Number((s.overlap/s.n).toFixed(2)):null,eligibleForReview:s.n>=20};
   }
-  return {version:1,reviewedRaces:reviewed.length,tags,scenario:scenarioSummary,autoCorrectionEnabled:false,reason:'条件別20件以上を最低基準とし、少数データでの過学習を防ぐ。'};
+  return {version:1,reviewedRaces:reviewed.length,tags,scenario:scenarioSummary,autoCorrectionEnabled:Object.values(scenarioSummary).some(x=>x.eligibleForReview),reason:'条件別20件以上の実績がある場合だけ、展開シナリオの優先度を最大±2点で補正。艇別評価の補正は別途検証。'};
  }
  function analyze(input){
   const rows=Array.isArray(input?.rows)?input.rows:[],scores=Array.isArray(input?.score)?input.score:[];
@@ -77,6 +77,7 @@
   const stMedian=median(boats.map(x=>x.start).filter(x=>x!==null));
   const inside=boats.find(x=>x.course===1)||null;
   const rivals=boats.filter(x=>x.course!==null&&x.course!==1);
+  const learning=buildLearningDiagnostics(input?.logs);
   const scenarios=[
    {id:'escape',name:'イン逃げ成立',adjust:c=>c===1?13:c===2?4:0},
    {id:'center',name:'センター攻め',adjust:c=>c===1?-7:(c===3||c===4)?13:c===5?3:0},
@@ -86,8 +87,10 @@
   const scenarioRows=scenarios.map(s=>{
    const order=boats.map(b=>({...b,scenarioScore:b.composite+(b.course===null?0:s.adjust(b.course))})).sort((a,b)=>b.scenarioScore-a.scenarioScore||a.lane-b.lane);
    const top=order.slice(0,3).map(x=>x.lane),gap=order.length>1?order[0].scenarioScore-order[1].scenarioScore:0;
-   const strength=order.slice(0,3).reduce((sum,x,i)=>sum+x.scenarioScore*[0.5,0.3,0.2][i],0);
-   return {...s,order,top,gap:Number(gap.toFixed(2)),strength:Number(strength.toFixed(2))};
+   const rawStrength=order.slice(0,3).reduce((sum,x,i)=>sum+x.scenarioScore*[0.5,0.3,0.2][i],0);
+   const history=learning.scenario[s.id],learningAdjustment=history?.eligibleForReview&&history.winnerCaptureRate!==null?Math.max(-2,Math.min(2,(history.winnerCaptureRate-65)*0.08)):0;
+   const strength=rawStrength+learningAdjustment;
+   return {...s,order,top,gap:Number(gap.toFixed(2)),strength:Number(strength.toFixed(2)),learningAdjustment:Number(learningAdjustment.toFixed(2))};
   });
   const insideStartRisk=inside&&inside.start!==null&&stMedian!==null&&inside.start>=stMedian+0.04;
   const centerEarly=boats.some(x=>(x.course===3||x.course===4)&&x.start!==null&&stMedian!==null&&x.start<=stMedian-0.025);
@@ -110,6 +113,7 @@
   if(riskSignals>=2)preferredScenarioId='upset';
   else if(centerEarly)preferredScenarioId='center';
   else if(inside&&rivals.some(x=>x.course===2&&x.composite>=inside.composite-8))preferredScenarioId='sashi';
+  else preferredScenarioId=scenarioRows.slice().sort((a,b)=>b.strength-a.strength)[0]?.id||'escape';
   const role=(boat,kind)=>{
    const common=boat.composite;
    if(kind==='first')return common+(boat.courseWin===null?0:(boat.courseWin-0.16)*22)+(boat.recentWin===null?0:(boat.recentWin-0.15)*14);
@@ -130,7 +134,7 @@
    version:'2.0.0',boats,scenarios:scenarioRows,preferredScenarioId,scoreTicket,allTickets:ticketRankings,
    attackScenario:attack,insideRisk:{signals:riskSignals,insideStartRisk:!!insideStartRisk,insideExhibitionRisk:!!insideExhRisk,insideCourseRisk:!!insideCourseRisk,centerEarly:!!centerEarly,knownActualCourses:boats.filter(x=>x.course!==null).length},
    coverage:{boats:boats.length,meanFeatures:boats.length?Number((boats.reduce((s,x)=>s+x.coverage,0)/boats.length).toFixed(1)):0,exhibition:boats.filter(x=>x.exhibition!==null).length,start:boats.filter(x=>x.start!==null).length,motor:boats.filter(x=>x.motor2!==null||x.motor3!==null).length,knownCourses:boats.filter(x=>x.course!==null).length},
-   learning:buildLearningDiagnostics(input?.logs)
+   learning
   };
  }
  const api={analyze,buildLearningDiagnostics};
