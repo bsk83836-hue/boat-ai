@@ -468,3 +468,22 @@ test('production replay portfolio matches the app diversification rules and stay
    'the portfolio builder should reserve first-place coverage where the cap allows');
  }
 });
+
+test('production replay honors the exact saved scenario order from the prediction',()=>{
+ const model=analyze(fixture());
+ const scenarios=model.scenarios.map(sc=>({
+  id:sc.id,strength:sc.strength,
+  firstPlaceCandidates:(sc.firstPlaceCandidates||[]).slice(),
+  order:sc.order.map(x=>({lane:x.lane,scenarioScore:x.scenarioScore,score:x.score}))
+ }));
+ const center=scenarios.findIndex(sc=>sc.id==='center');
+ assert.ok(center>0,'fixture should have a non-primary center scenario');
+ const reordered=[scenarios[center],...scenarios.filter((_,i)=>i!==center)];
+ const context={scenarioSet:reordered,attackScenario:model.attackScenario||null};
+ const actual=buildProductionPortfolio(model,10,context);
+ const repeated=buildProductionPortfolio(model,10,context);
+ assert.deepEqual(actual,repeated,'saved scenario context must replay deterministically');
+ assert.ok(actual.length>0&&actual.length<=10);
+ assert.notDeepEqual(actual,buildProductionPortfolio(model,10),
+  'saved production scenario order must override the engine default order');
+});
