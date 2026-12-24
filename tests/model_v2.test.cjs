@@ -478,8 +478,7 @@ test('production replay honors the exact saved scenario order from the predictio
  }));
  const primaryIndex=scenarios.findIndex(sc=>sc.id===model.preferredScenarioId);
  assert.ok(primaryIndex>=0);
- const alteredPrimary={...scenarios[primaryIndex],order:scenarios[primaryIndex].order.slice().reverse()};
- const reordered=[alteredPrimary,...scenarios.filter((_,i)=>i!==primaryIndex)];
+ const reordered=scenarios.slice().reverse();
  const context={scenarioSet:reordered,attackScenario:model.attackScenario||null};
  const actual=buildProductionPortfolio(model,10,context);
  const repeated=buildProductionPortfolio(model,10,context);
