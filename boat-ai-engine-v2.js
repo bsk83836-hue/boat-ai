@@ -231,7 +231,12 @@
    learning
   };
  }
- const api={analyze,buildLearningDiagnostics,buildFirstPlaceCandidates,filterQualifiedFirstPlaceLanes,buildDiversifiedTicketPortfolio,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping,getEscapeInsideBonus};
+ function replaySnapshot(snapshot){
+  if(!snapshot||!Array.isArray(snapshot.rows)||snapshot.rows.length!==6||!Array.isArray(snapshot.score)||!snapshot.playerStatsCache||typeof snapshot.playerStatsCache!=='object')return {ok:false,reason:'必要なV2入力が不足しています。'};
+  const result=analyze(snapshot);
+  return {ok:true,result};
+ }
+ const api={analyze,replaySnapshot,buildLearningDiagnostics,buildFirstPlaceCandidates,filterQualifiedFirstPlaceLanes,buildDiversifiedTicketPortfolio,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping,getEscapeInsideBonus};
  root.BOATAIEngineV2=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
