@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { analyze, buildLearningDiagnostics, buildFirstPlaceCandidates, buildAttackCoverageTicket, isAttackCoverageTicketWorthKeeping } = require('../boat-ai-engine-v2.js');
+const { analyze, buildLearningDiagnostics, buildFirstPlaceCandidates, buildAttackCoverageTicket, isAttackCoverageTicketWorthKeeping, getEscapeInsideBonus } = require('../boat-ai-engine-v2.js');
 
 function fixture(){
   const rows = [
@@ -163,4 +163,12 @@ test('does not replace a stronger final ticket with a much weaker center coverag
  assert.equal(isAttackCoverageTicketWorthKeeping([4,1,3],[[6,1,3],[1,2,3]],score,'center',5),false);
  assert.equal(isAttackCoverageTicketWorthKeeping([4,1,3],[[6,1,3],[1,2,3]],score,'center',7),true);
  assert.equal(isAttackCoverageTicketWorthKeeping([4,1,3],[],score,'center',5),true);
+});
+
+
+test('keeps the full inside escape advantage only when no inside-risk signal exists',()=>{
+ assert.equal(getEscapeInsideBonus(0),13);
+ assert.equal(getEscapeInsideBonus(1),8);
+ assert.equal(getEscapeInsideBonus(2),3);
+ assert.equal(getEscapeInsideBonus(3),3);
 });
