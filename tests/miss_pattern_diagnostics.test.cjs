@@ -7,7 +7,7 @@ test('classifies third-only, second miss, unordered and lane-set misses', () => 
   assert.equal(classify([[1, 2, 4]], actual), 'third_only');
   assert.equal(classify([[1, 4, 2]], actual), 'second_miss');
   assert.equal(classify([[2, 3, 1]], actual), 'order_miss_winner_not_first');
-  assert.equal(classify([[1, 4, 5]], actual), 'lane_set_miss');
+  assert.equal(classify([[4, 5, 6]], actual), 'lane_set_miss');
 });
 
 test('feature ranks keep missing values missing and rank lower exhibition times higher', () => {
