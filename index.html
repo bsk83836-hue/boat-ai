@@ -763,7 +763,7 @@ function generate(){
   ?window.BOATAIEngineV2.filterQualifiedFirstPlaceLanes(combos,baseFirst,t=>comboStrength(t),4)
   :baseFirst.slice(0,2);
  const diversified=window.BOATAIEngineV2?.buildDiversifiedTicketPortfolio
-  ?window.BOATAIEngineV2.buildDiversifiedTicketPortfolio(combos,qualifiedFirst,scenarioTicketLists,10,baseThird.slice(0,2))
+  ?window.BOATAIEngineV2.buildDiversifiedTicketPortfolio(combos,qualifiedFirst,scenarioTicketLists,10,Array.from(new Set(combos.slice(0,10).map(t=>t[2]))).slice(0,2))
   :combos.slice(0,10).map(t=>t.slice());
  // 4位センター攻め候補は、既存10点の最弱候補から5点以内の評価差に収まる場合だけ採用。
  if(modelV2?.attackScenario&&diversified.length){
