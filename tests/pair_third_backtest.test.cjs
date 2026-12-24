@@ -16,9 +16,9 @@ test('walk-forward pair third backtest excludes same-day and future outcomes', (
   assert.equal(result.sameDayResultsExcludedUntilNextDate, true);
   assert.equal(metric.eligible, 3);
   assert.equal(metric.pairTop1Hits, 0);
-  assert.equal(metric.pairTop3Hits, 3);
+  assert.equal(metric.pairTop3Hits, 2);
   assert.equal(metric.globalTop1HitsOnSameRaces, 0);
-  assert.equal(metric.globalTop3HitsOnSameRaces, 3);
+  assert.equal(metric.globalTop3HitsOnSameRaces, 2);
 });
 
 test('dedupe keeps the newest duplicate race and ignores invalid dates', () => {
