@@ -3,7 +3,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { replaySnapshot } = require('../boat-ai-engine-v2.js');
+const { replaySnapshot, buildProductionPortfolio } = require('../boat-ai-engine-v2.js');
 
 function actualLanes(log) {
   const finish = log?.actualResultSnapshot?.finish;
@@ -93,7 +93,7 @@ function scoreReplayRecords(logs, limit = 10) {
     if (!snapshot) { report.skippedMissingSnapshot++; continue; }
     const replay = replaySnapshot(snapshot);
     if (!replay.ok) { report.skippedInvalidSnapshot++; continue; }
-    const tickets = (replay.result.allTickets || []).slice(0, limit).map(x => x.ticket.map(Number));
+    const tickets = buildProductionPortfolio(replay.result, limit);
     const first = replay.result.positionRankings?.first?.map(x => Number(x.lane)) || [];
     const second = replay.result.positionRankings?.second?.map(x => Number(x.lane)) || [];
     const third = replay.result.positionRankings?.third?.map(x => Number(x.lane)) || [];
