@@ -275,6 +275,41 @@ function backtestConservativePortfolioSwap(logs, thresholds = [3, 5, 10, 20], li
 }
 
 
+function candidateEvidence(log, lane) {
+  let fingerprint = log?.fingerprint || {};
+  if (typeof fingerprint === 'string') {
+    try { fingerprint = JSON.parse(fingerprint); } catch { fingerprint = {}; }
+  }
+  const snapshot = log?.predictionSnapshot || {};
+  const features = log?.featureSnapshot || snapshot?.featureSnapshot || fingerprint?.featureSnapshot || {};
+  const rows = Array.isArray(fingerprint?.rows) ? fingerprint.rows : [];
+  const exhibitionRows = Array.isArray(features?.exhibition) ? features.exhibition : [];
+  const motorRows = Array.isArray(features?.motor) ? features.motor : [];
+  const row = rows.find(item => Number(item?.lane) === lane) || {};
+  const exhibitionRow = exhibitionRows.find(item => Number(item?.lane) === lane) || {};
+  const motorRow = motorRows.find(item => Number(item?.lane) === lane) || {};
+  const exhibitionValues = rows.map(item => Number(item?.exhibition))
+    .concat(exhibitionRows.map(item => Number(item?.time))).filter(Number.isFinite);
+  const motorValues = rows.map(item => Number(item?.motor2))
+    .concat(motorRows.map(item => Number(item?.two))).filter(Number.isFinite);
+  const exhibition = Number.isFinite(Number(exhibitionRow.time)) ? Number(exhibitionRow.time) : Number.isFinite(Number(row.exhibition)) ? Number(row.exhibition) : null;
+  const motor2 = Number.isFinite(Number(motorRow.two)) ? Number(motorRow.two) : Number.isFinite(Number(row.motor2)) ? Number(row.motor2) : null;
+  const details = Array.isArray(snapshot?.rankedDetails) ? snapshot.rankedDetails : [];
+  const modelIndex = details.findIndex(item => Number(item?.lane) === lane);
+  const modelDetail = modelIndex >= 0 ? details[modelIndex] : null;
+  const startRow = Array.isArray(features?.startTimes) ? features.startTimes.find(item => Number(item?.lane) === lane) : null;
+  const start = Number.isFinite(Number(row.start)) ? Number(row.start) : Number.isFinite(Number(startRow?.start)) ? Number(startRow.start) : null;
+  return {
+    exhibitionTime: exhibition,
+    exhibitionRank: exhibition === null ? null : 1 + exhibitionValues.filter(value => value < exhibition).length,
+    start,
+    motor2Rate: motor2,
+    motor2Rank: motor2 === null ? null : 1 + motorValues.filter(value => value > motor2).length,
+    modelRank: modelIndex >= 0 ? modelIndex + 1 : null,
+    modelGrade: modelDetail?.grade || null
+  };
+}
+
 function backtestConfidenceGatedSwap(logs, thresholds = [3, 5, 10], limit = 10, minShare = 0.3, minMargin = 0.15) {
   const races = dedupe(logs);
   const priorPairs = new Map();
@@ -337,6 +372,7 @@ function backtestConfidenceGatedSwap(logs, thresholds = [3, 5, 10], limit = 10, 
           margin: Number(margin.toFixed(3)),
           replacedTicket: last.slice(),
           candidateTicket: replacement.slice(),
+          candidateEvidence: candidateEvidence(item.log, replacement[2]),
           actual: item.actual.slice(),
           baseline: { exact: baselineOutcome.exact, prefix: baselineOutcome.prefix, unordered: baselineOutcome.unordered },
           candidate: { exact: candidateOutcome.exact, prefix: candidateOutcome.prefix, unordered: candidateOutcome.unordered }
