@@ -186,13 +186,14 @@ test('prioritizes a consistently stronger boat in second over third place',()=>{
 
 test('exposes independent role-based rankings for first, second, and third place',()=>{
  const input=fixture();
- input.playerStatsCache.B={winRate:.15,top3Rate:.95,courseWinRate:.10,courseTop3Rate:.95,courseStarts:20};
- input.playerStatsCache.C={winRate:.15,top3Rate:.10,courseWinRate:.10,courseTop3Rate:.10,courseStarts:20};
+ input.playerStatsCache.B={winRate:.02,top3Rate:.95,courseWinRate:.02,courseTop3Rate:.95,courseStarts:20};
+ input.playerStatsCache.C={winRate:.45,top3Rate:.15,courseWinRate:.45,courseTop3Rate:.15,courseStarts:20};
  const result=analyze(input);
  assert.deepEqual(Object.keys(result.positionRankings),['first','second','third']);
  assert.equal(result.positionRankings.third.length,6);
- assert.ok(result.positionRankings.second[0].lane===2,'consistent boat should rank highly for second');
- assert.ok(result.positionRankings.third[0].lane!==2,'second-place consistency should not automatically dominate third-place ranking');
+ assert.equal(result.positionRankings.first[0].lane,3,'win-rate evidence should lead first-place ranking');
+ assert.equal(result.positionRankings.second[0].lane,2,'top-three consistency should lead second-place ranking');
+ assert.equal(result.positionRankings.third[0].lane,2,'top-three consistency should also inform third-place ranking');
 });
 
 test('filters first-place coverage candidates by score proximity to the tenth primary ticket',()=>{
