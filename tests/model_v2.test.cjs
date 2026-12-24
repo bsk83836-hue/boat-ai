@@ -361,3 +361,20 @@ test('issued historical tickets retain third-place misses grouped by exact first
   assert.deepEqual(report.issuedMissBreakdownByActualPair['1-2'].actualThirds,{3:1});
   assert.deepEqual(report.issuedMissBreakdownByActualPair['1-2'].selectedThirds,{4:1,5:1});
 });
+
+
+test('issued pair performance includes every observed actual first-second pair',()=>{
+  const report=scoreReplayRecords([
+    {id:1,dateISO:'2026-12-06',venue:'戸田',race:1,actual:[1,3,4],tickets:[[1,3,4],[1,3,2]]},
+    {id:2,dateISO:'2026-12-06',venue:'戸田',race:2,actual:[1,3,6],tickets:[[1,3,2],[1,3,5]]},
+    {id:3,dateISO:'2026-12-06',venue:'戸田',race:3,actual:[1,4,5],tickets:[[1,4,5]]}
+  ],10);
+  const p=report.issuedPairPerformance['1-3'];
+  assert.equal(p.races,2);
+  assert.equal(p.prefixCovered,2);
+  assert.equal(p.exactHits,1);
+  assert.equal(p.exactHitRate,50);
+  assert.deepEqual(p.actualThirds,{4:1,6:1});
+  assert.deepEqual(p.selectedThirds,{2:2,4:1,5:1});
+  assert.equal(report.issuedPairPerformance['1-4'].exactHitRate,100);
+});
