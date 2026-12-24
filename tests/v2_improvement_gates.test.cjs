@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { analyze, buildAttackEvidence, upsetScenarioAdjust, buildProductionPortfolio } = require('../boat-ai-engine-v2.js');
+const { analyze, buildAttackEvidence, upsetScenarioAdjust, buildProductionPortfolio, selectRecommendedFive } = require('../boat-ai-engine-v2.js');
 
 function fixture(){
   const rows=[
@@ -55,4 +55,14 @@ test('V2.1 produces role-diversified tickets without exceeding ten or duplicatin
   assert.equal(new Set(tickets.map(t=>t.join('-'))).size,tickets.length);
   assert.ok(tickets.every(t=>t.length===3&&new Set(t).size===3&&t.every(x=>x>=1&&x<=6)));
   assert.deepEqual(Object.keys(model.positionRankings),['first','second','third']);
+});
+
+test('recommended five selection balances finishing-position coverage within a bounded score gap',()=>{
+  const model={scoreTicket:(t)=>({ '1-2-3':100,'1-3-2':99,'2-1-3':98,'3-1-2':97,'4-1-2':91,'5-1-2':80 }[t.join('-')]||70)};
+  const picked=selectRecommendedFive([[1,2,3],[1,3,2],[2,1,3],[3,1,2],[4,1,2],[5,1,2]],model,'escape');
+  assert.equal(picked.length,5);
+  assert.ok(picked.some(t=>t[0]===1));
+  assert.ok(picked.some(t=>t[0]===2));
+  assert.ok(picked.some(t=>t[0]===3));
+  assert.ok(!picked.some(t=>t[0]===5),'a candidate more than eight score points below the best is not forced into the recommended five');
 });
