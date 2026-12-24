@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { analyze, buildLearningDiagnostics, buildFirstPlaceCandidates, filterQualifiedFirstPlaceLanes, buildDiversifiedTicketPortfolio, buildAttackCoverageTicket, isAttackCoverageTicketWorthKeeping, getEscapeInsideBonus } = require('../boat-ai-engine-v2.js');
+const { analyze, replaySnapshot, buildLearningDiagnostics, buildFirstPlaceCandidates, filterQualifiedFirstPlaceLanes, buildDiversifiedTicketPortfolio, buildAttackCoverageTicket, isAttackCoverageTicketWorthKeeping, getEscapeInsideBonus } = require('../boat-ai-engine-v2.js');
 
 function fixture(){
   const rows = [
@@ -20,6 +20,21 @@ function fixture(){
   };
   return {rows,score,playerStatsCache};
 }
+
+test('replays a saved six-boat V2 input snapshot deterministically',()=>{
+  const snapshot=fixture();
+  snapshot.learningDiagnostics=buildLearningDiagnostics([]);
+  const first=replaySnapshot(snapshot);
+  const second=replaySnapshot(JSON.parse(JSON.stringify(snapshot)));
+  assert.equal(first.ok,true);
+  assert.deepEqual(first.result.positionRankings,second.result.positionRankings);
+  assert.deepEqual(first.result.allTickets.map(x=>x.ticket),second.result.allTickets.map(x=>x.ticket));
+});
+
+test('rejects incomplete replay snapshots instead of guessing missing input',()=>{
+  assert.equal(replaySnapshot({rows:[],score:[],playerStatsCache:{}}).ok,false);
+  assert.equal(replaySnapshot(null).ok,false);
+});
 
 test('missing fields remain missing and unknown course is not replaced by lane',()=>{
   const input=fixture();input.rows[5].course=null;
