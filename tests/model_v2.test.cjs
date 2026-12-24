@@ -488,3 +488,11 @@ test('production replay honors the exact saved scenario order from the predictio
  assert.notDeepEqual(actual,buildProductionPortfolio(model,10),
   'saved production scenario order must override the engine default order');
 });
+
+
+test('historical replay report exposes model and snapshot version counts', () => {
+  const logs = [{id:1,dateISO:'2026-12-01',venue:'戸田',race:1,actual:[1,2,3],tickets:[[1,2,3]],predictionSnapshot:{modelV2Replay:{rows:[],score:[],playerStatsCache:{},modelVersion:'2.0.0',snapshotVersion:1}}}];
+  const report = scoreReplayRecords(logs);
+  assert.deepEqual(report.modelVersions, {'2.0.0':1});
+  assert.deepEqual(report.snapshotVersions, {'1':1});
+});
