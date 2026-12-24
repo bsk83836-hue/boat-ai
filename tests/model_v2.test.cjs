@@ -62,6 +62,7 @@ test('adds a detected center attack boat to the center first-place candidates',(
   const result=analyze(input);
   assert.equal(result.attackScenario.lane,4);
   const center=result.scenarios.find(x=>x.id==='center');
+  assert.ok(!center.order.slice(0,3).some(x=>x.lane===4),'lane four should be outside the original top three');
   assert.ok(center.firstPlaceCandidates.includes(4));
   assert.ok(center.firstPlaceCandidates.length<=4);
 });
