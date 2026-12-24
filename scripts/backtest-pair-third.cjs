@@ -199,6 +199,81 @@ function backtestPortfolioSwap(logs, thresholds = [3, 5, 10, 20], limit = 10) {
   };
 }
 
+
+function backtestConservativePortfolioSwap(logs, thresholds = [3, 5, 10, 20], limit = 10) {
+  const races = dedupe(logs);
+  const priorPairs = new Map();
+  const reports = Object.fromEntries(thresholds.map(threshold => [threshold, {
+    minPriorSamples: threshold, eligible: 0, changed: 0,
+    baseline: { exactHits: 0, prefixHits: 0, unorderedHits: 0 },
+    candidate: { exactHits: 0, prefixHits: 0, unorderedHits: 0 }
+  }]));
+  let index = 0;
+  while (index < races.length) {
+    const date = races[index].date;
+    const day = [];
+    while (index < races.length && races[index].date === date) day.push(races[index++]);
+
+    for (const item of day) {
+      const tickets = normalizeTickets(item.log, limit);
+      if (tickets.length !== limit) continue;
+      // Only consider changing ticket #10 when its first-second prefix already exists.
+      // This preserves the portfolio's prefix coverage and changes only its third lane.
+      const last = tickets[limit - 1];
+      const prefix = last.slice(0, 2);
+      const key = prefix.join('-');
+      const counts = priorPairs.get(key) || {};
+      const samples = Object.values(counts).reduce((sum, count) => sum + count, 0);
+      if (!samples) continue;
+      const ranked = Object.entries(counts).sort((a, b) => Number(b[1]) - Number(a[1]) || Number(a[0]) - Number(b[0]));
+      if (!ranked.length) continue;
+      const existingThirds = new Set(tickets.filter(ticket => ticket[0] === prefix[0] && ticket[1] === prefix[1]).map(ticket => ticket[2]));
+      const replacementLane = Number(ranked.find(([lane]) => !existingThirds.has(Number(lane)))?.[0]);
+      if (!Number.isInteger(replacementLane)) continue;
+      const replacement = [prefix[0], prefix[1], replacementLane];
+      for (const threshold of thresholds) {
+        const report = reports[threshold];
+        if (samples < threshold) continue;
+        const modified = tickets.map(ticket => ticket.slice());
+        modified[limit - 1] = replacement;
+        const baselineOutcome = portfolioOutcomes(tickets, item.actual);
+        const candidateOutcome = portfolioOutcomes(modified, item.actual);
+        report.eligible++;
+        if (modified[limit - 1].join('-') !== last.join('-')) report.changed++;
+        for (const keyName of ['exact', 'prefix', 'unordered']) {
+          const metric = keyName === 'exact' ? 'exactHits' : keyName === 'prefix' ? 'prefixHits' : 'unorderedHits';
+          if (baselineOutcome[keyName]) report.baseline[metric]++;
+          if (candidateOutcome[keyName]) report.candidate[metric]++;
+        }
+      }
+    }
+    // Same-day results become available only to later dates.
+    for (const item of day) {
+      const [first, second, third] = item.actual;
+      const key = first + '-' + second;
+      const counts = priorPairs.get(key) || {};
+      counts[third] = (counts[third] || 0) + 1;
+      priorPairs.set(key, counts);
+    }
+  }
+  for (const report of Object.values(reports)) {
+    for (const key of ['exactHits', 'prefixHits', 'unorderedHits']) {
+      const rateKey = key.replace('Hits', 'Rate');
+      report.baseline[rateKey] = rate(report.baseline[key], report.eligible);
+      report.candidate[rateKey] = rate(report.candidate[key], report.eligible);
+      report.delta = report.delta || {};
+      report.delta[rateKey + 'Points'] = report.eligible
+        ? Number((report.candidate[rateKey] - report.baseline[rateKey]).toFixed(1))
+        : null;
+    }
+  }
+  return {
+    scope: 'conservative fixed-10 swap: only change the existing 10th ticket third lane under its own prefix; preserves first-second prefix coverage; prior dates only; experimental',
+    sameDayResultsExcludedUntilNextDate: true,
+    reports
+  };
+}
+
 if (require.main === module) {
   const input = process.argv[2];
   if (!input) {
@@ -210,7 +285,7 @@ if (require.main === module) {
       if (backup?.format !== 'BOAT_AI_BACKUP' || backup?.version !== 1 || !Array.isArray(backup?.data?.boatLogs)) {
         throw new Error('BOAT AIバックアップ形式ではありません。');
       }
-      console.log(JSON.stringify({ pairThird: backtestPairThird(backup.data.boatLogs), portfolioSwap: backtestPortfolioSwap(backup.data.boatLogs) }, null, 2));
+      console.log(JSON.stringify({ pairThird: backtestPairThird(backup.data.boatLogs), portfolioSwap: backtestPortfolioSwap(backup.data.boatLogs), conservativePortfolioSwap: backtestConservativePortfolioSwap(backup.data.boatLogs) }, null, 2));
     } catch (error) {
       console.error(error.message);
       process.exitCode = 1;
@@ -218,4 +293,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { actualLanes, dedupe, backtestPairThird, backtestPortfolioSwap };
+module.exports = { actualLanes, dedupe, backtestPairThird, backtestPortfolioSwap, backtestConservativePortfolioSwap };
