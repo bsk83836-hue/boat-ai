@@ -40,3 +40,10 @@ test('V2 scenario candidates and position scoring are wired into live ticket gen
   assert.ok(html.includes('modelV2.scoreTicket(t,sc.id)'));
   assert.ok(html.includes('modelV2.scoreTicket(t,scenarioSet[0]?.id)'));
 });
+
+
+test('V2 replay snapshots carry explicit model and snapshot versions', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.ok(html.includes('snapshotVersion:1,modelVersion:modelV2.version||\'2.0.0\''));
+  assert.ok(html.includes('直近30走・コース別成績・展示・モーター等の基礎評価に、V2の着順別評価と展開シナリオを組み合わせた候補です。'));
+});
