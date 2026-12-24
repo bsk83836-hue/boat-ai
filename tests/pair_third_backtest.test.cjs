@@ -114,6 +114,41 @@ test('confidence-gated swap requires support and margin among unseen third lanes
   assert.match(result.scope, /confidence measured against other unseen third lanes/);
 });
 
+test('confidence-gated audit includes candidate exhibition, motor, and model evidence', () => {
+  const tickets = [
+    [1, 2, 3], [1, 2, 4], [1, 3, 2], [1, 3, 4], [1, 4, 2],
+    [1, 4, 3], [2, 1, 3], [2, 1, 4], [2, 3, 1], [1, 2, 5]
+  ];
+  const prior = [1, 2, 6];
+  const logs = [
+    { id: 1, dateISO: '2026-12-01', venue: '戸田', race: '1R', actual: prior, tickets },
+    { id: 2, dateISO: '2026-12-02', venue: '戸田', race: '1R', actual: prior, tickets },
+    { id: 3, dateISO: '2026-12-03', venue: '戸田', race: '1R', actual: prior, tickets },
+    {
+      id: 4, dateISO: '2026-12-04', venue: '戸田', race: '1R',
+      actual: [1, 2, 6], tickets,
+      fingerprint: { rows: [
+        { lane: 1, exhibition: 6.70, start: 0.01, motor2: 20 },
+        { lane: 2, exhibition: 6.80, start: 0.02, motor2: 30 },
+        { lane: 3, exhibition: 6.90, start: 0.03, motor2: 25 },
+        { lane: 4, exhibition: 6.85, start: 0.04, motor2: 35 },
+        { lane: 5, exhibition: 6.95, start: 0.05, motor2: 15 },
+        { lane: 6, exhibition: 6.75, start: 0.06, motor2: 40 }
+      ] },
+      predictionSnapshot: { rankedDetails: [
+        { lane: 1, grade: 'SSS' }, { lane: 2, grade: 'A' },
+        { lane: 3, grade: 'B' }, { lane: 6, grade: 'C' }
+      ] }
+    }
+  ];
+  const report = backtestConfidenceGatedSwap(logs, [3], 10, 0.3, 0.15).reports[3];
+  assert.equal(report.decisions.length, 1);
+  assert.deepEqual(report.decisions[0].candidateEvidence, {
+    exhibitionTime: 6.75, exhibitionRank: 2, start: 0.06,
+    motor2Rate: 40, motor2Rank: 1, modelRank: 4, modelGrade: 'C'
+  });
+});
+
 test('confidence-gated swap rejects tied unseen third-lane support', () => {
   const tickets = [
     [1, 2, 3], [1, 3, 2], [1, 4, 2], [1, 5, 2], [2, 1, 3],
