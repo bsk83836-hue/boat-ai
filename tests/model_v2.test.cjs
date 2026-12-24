@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { analyze, replaySnapshot, buildLearningDiagnostics, buildFirstPlaceCandidates, filterQualifiedFirstPlaceLanes, buildDiversifiedTicketPortfolio, buildAttackCoverageTicket, isAttackCoverageTicketWorthKeeping, getEscapeInsideBonus, buildPairThirdDiagnostics } = require('../boat-ai-engine-v2.js');
+const { analyze, replaySnapshot, buildLearningDiagnostics, buildFirstPlaceCandidates, filterQualifiedFirstPlaceLanes, buildDiversifiedTicketPortfolio, buildAttackCoverageTicket, isAttackCoverageTicketWorthKeeping, getEscapeInsideBonus, buildPairThirdDiagnostics, buildPairThirdPrior } = require('../boat-ai-engine-v2.js');
 
 function fixture(){
   const rows = [
@@ -419,4 +419,24 @@ test('pair diagnostics sort official finish rows by place and count selected lan
  assert.deepEqual(pairs['2-4'].selectedThirdRaceCounts,{5:1,6:1});
  assert.equal(pairs['2-4'].prefixCovered,1);
  assert.equal(pairs['2-4'].exactHits,1);
+});
+
+test('pair third-place priors use only earlier dates and deduplicate each race',()=>{
+ const logs=[
+  {id:1,dateISO:'2026-12-01',venue:'戸田',race:1,actual:[1,3,4],tickets:[[1,3,4],[1,3,4]]},
+  {id:2,dateISO:'2026-12-01',venue:'戸田',race:1,actual:[1,3,6],tickets:[[1,3,6]]},
+  {id:3,dateISO:'2026-12-02',venue:'戸田',race:2,actual:[1,3,6],tickets:[[1,3,2],[1,3,5]]},
+  {id:4,dateISO:'2026-12-03',venue:'戸田',race:3,actual:[1,3,2],tickets:[[1,3,2]]},
+  {id:5,dateISO:'2026-12-04',venue:'戸田',race:4,actual:[1,3,5],tickets:[[1,3,5]]}
+ ];
+ const prior=buildPairThirdPrior(logs,'2026-12-04',2);
+ assert.equal(prior.available,true);
+ assert.equal(prior.cutoff,'strictly_before_target_date');
+ assert.equal(prior.priorRaces,2);
+ assert.equal(prior.pairs['1-3'].samples,2);
+ assert.deepEqual(prior.pairs['1-3'].actualThirds,{4:1,6:1});
+ assert.deepEqual(prior.pairs['1-3'].selectedThirdRaceCounts,{2:1,5:1,6:1});
+ assert.equal(prior.pairs['1-3'].eligibleForReview,true);
+ assert.deepEqual(prior.pairs['1-3'].actualThirdRates,{'4':0.5,'6':0.5});
+ assert.equal(buildPairThirdPrior(logs,'invalid').available,false);
 });
