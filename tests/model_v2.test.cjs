@@ -327,9 +327,9 @@ test('classifies issued ticket misses by the first incorrect finishing position'
 test('replay report records third-place misses by exact first-second pair',()=>{
   const snapshot=fixture();
   snapshot.learningDiagnostics=buildLearningDiagnostics([]);
-  const { replaySnapshot }=require('../boat-ai-engine-v2.js');
+  const { replaySnapshot, buildProductionPortfolio }=require('../boat-ai-engine-v2.js');
   const result=replaySnapshot(snapshot).result;
-  const topTen=result.allTickets.slice(0,10).map(x=>x.ticket);
+  const topTen=buildProductionPortfolio(result,10);
   const pair=topTen.slice(0,1)[0].slice(0,2);
   const selected=topTen.filter(t=>t[0]===pair[0]&&t[1]===pair[1]);
   assert.ok(selected.length>=1);
