@@ -322,3 +322,23 @@ test('classifies issued ticket misses by the first incorrect finishing position'
     first:2,second:1,third:2
   });
 });
+
+
+test('replay report records third-place misses by exact first-second pair',()=>{
+  const snapshot=fixture();
+  snapshot.learningDiagnostics=buildLearningDiagnostics([]);
+  const { replaySnapshot }=require('../boat-ai-engine-v2.js');
+  const result=replaySnapshot(snapshot).result;
+  const top=result.allTickets[0].ticket;
+  const actual=[top[0],top[1],[1,2,3,4,5,6].find(x=>x!==top[0]&&x!==top[1]&&x!==top[2])];
+  const log={
+    id:1,dateISO:'2026-12-04',venue:'戸田',race:1,
+    predictionSnapshot:{modelV2Replay:snapshot},
+    actual
+  };
+  const report=scoreReplayRecords([log],10);
+  assert.equal(report.thirdOnlyMisses.length,1);
+  assert.deepEqual(report.thirdOnlyMisses[0].actual,actual);
+  assert.equal(report.missBreakdownByActualPair[actual.slice(0,2).join('-')].count,1);
+  assert.ok(report.thirdOnlyMisses[0].selectedThirds.length>=1);
+});
