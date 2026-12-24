@@ -216,6 +216,11 @@
    const adj=lane=>{const boat=map[lane];return boat.course===null?0:sc.adjust(boat.course)*0.35;};
    return role(map[a],'first')*0.55+role(map[b],'second')*0.25+role(map[c],'third')*0.20+adj(a)*0.55+adj(b)*0.25+adj(c)*0.20;
   };
+  const positionRankings={
+   first:boats.map(b=>({lane:b.lane,score:Number(role(b,'first').toFixed(2))})).sort((a,b)=>b.score-a.score||a.lane-b.lane),
+   second:boats.map(b=>({lane:b.lane,score:Number(role(b,'second').toFixed(2))})).sort((a,b)=>b.score-a.score||a.lane-b.lane),
+   third:boats.map(b=>({lane:b.lane,score:Number(role(b,'third').toFixed(2))})).sort((a,b)=>b.score-a.score||a.lane-b.lane)
+  };
   const allTickets=[];
   for(let a=1;a<=6;a++)for(let b=1;b<=6;b++)for(let c=1;c<=6;c++)if(a!==b&&a!==c&&b!==c)allTickets.push([a,b,c]);
   const ticketRankings=allTickets.map(ticket=>({ticket,score:scoreTicket(ticket,scenarioRows[0]?.id)})).sort((a,b)=>b.score-a.score);
