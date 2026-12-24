@@ -759,6 +759,8 @@ function generate(){
  // 本線4点＋上位展開仮説から各2点ずつ。重複を除き、最大10点に分散。
  const diversified=[],addTicket=t=>{if(diversified.length<10&&!diversified.some(x=>x.join('-')===t.join('-')))diversified.push(t.slice())};
  combos.slice(0,4).forEach(addTicket);
+ // 条件を満たした4位センター攻め候補を、最終10点から押し出されないよう1点だけ先に確保。
+ if(modelV2?.attackScenario){const center=scenarioSet.find(sc=>sc.id==='center');const coverageTicket=center?window.BOATAIEngineV2.buildAttackCoverageTicket(center,modelV2.attackScenario,(t,id)=>modelV2.scoreTicket(t,id)):null;if(coverageTicket)addTicket(coverageTicket);}
  scenarioSet.forEach(sc=>buildScenarioTickets(sc).slice(0,2).forEach(addTicket));
  combos.forEach(addTicket);
  // AI信頼度目安。実測的中確率ではない。
