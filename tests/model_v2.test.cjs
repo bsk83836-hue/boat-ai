@@ -440,3 +440,12 @@ test('pair third-place priors use only earlier dates and deduplicate each race',
  assert.deepEqual(prior.pairs['1-3'].actualThirdRates,{'6':1});
  assert.equal(buildPairThirdPrior(logs,'invalid').available,false);
 });
+
+test('analysis attaches past-only priors and snapshot replay preserves them without raw logs',()=>{
+ const logs=[{id:1,dateISO:'2026-12-01',venue:'戸田',race:1,actual:[1,3,4],tickets:[[1,3,4]]}];
+ const live=analyze({...fixture(),logs,raceDate:'2026-12-02'});
+ assert.equal(live.learning.pairThirdPrior.pairs['1-3'].samples,1);
+ const replay=replaySnapshot({...fixture(),raceDate:'2026-12-02',learningDiagnostics:live.learning});
+ assert.equal(replay.ok,true);
+ assert.equal(replay.result.learning.pairThirdPrior.pairs['1-3'].samples,1);
+});
