@@ -32,6 +32,7 @@ function scoreReplayRecords(logs, limit = 10) {
     totalUniqueRaces: dedupeLogs(logs).length,
     replayable: 0,
     skippedMissingSnapshot: 0,
+    legacyPartialSnapshots: 0,
     skippedInvalidSnapshot: 0,
     skippedMissingResult: 0,
     limit,
@@ -46,7 +47,8 @@ function scoreReplayRecords(logs, limit = 10) {
     issuedMissBreakdownByActualPair: {},
     issuedThirdOnlyMisses: [],
     issuedPairPerformance: {},
-    races: []
+    races: [],
+    replayabilityNote: null
   };
   for (const log of dedupeLogs(logs)) {
     const actual = actualLanes(log);
@@ -90,7 +92,13 @@ function scoreReplayRecords(logs, limit = 10) {
       }
     }
     const snapshot = log?.predictionSnapshot?.modelV2Replay;
-    if (!snapshot) { report.skippedMissingSnapshot++; continue; }
+    if (!snapshot) {
+      report.skippedMissingSnapshot++;
+      const legacyFeature = log?.featureSnapshot || log?.predictionSnapshot?.featureSnapshot;
+      const legacyRanking = log?.predictionSnapshot?.rankedDetails;
+      if (legacyFeature && Array.isArray(legacyRanking) && legacyRanking.length) report.legacyPartialSnapshots++;
+      continue;
+    }
     const replay = replaySnapshot(snapshot);
     if (!replay.ok) { report.skippedInvalidSnapshot++; continue; }
     const tickets = buildProductionPortfolio(replay.result, limit);
@@ -137,6 +145,9 @@ function scoreReplayRecords(logs, limit = 10) {
     });
   }
   const n = report.replayable;
+  if (n === 0 && report.totalUniqueRaces > 0) {
+    report.replayabilityNote = '保存済み履歴にV2再現用の6艇入力スナップショットがありません。旧形式の展示・モーター・順位情報は一部残っていますが、選手成績・元入力・実進入を完全復元できないため、V2再現成績には混ぜません。新しい予想からV2入力を保存し、結果確定後に時系列で検証します。';
+  }
   const issuedN = report.issuedPortfolio.races;
   for (const [pairKey, pairStats] of Object.entries(report.issuedPairPerformance)) {
     const missStats = report.issuedMissBreakdownByActualPair[pairKey];
