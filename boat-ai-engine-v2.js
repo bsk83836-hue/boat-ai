@@ -20,6 +20,10 @@
   const n=Number(v);return Number.isFinite(n)?n:null;
  };
  const validCourse=v=>{const n=num(v);return Number.isInteger(n)&&n>=1&&n<=6?n:null;};
+ function getEscapeInsideBonus(riskSignals){
+  const signals=Math.max(0,Number(riskSignals)||0);
+  return signals>=2?3:signals===1?8:13;
+ }
  function buildFirstPlaceCandidates(scenario,attack){
   const candidates=scenario.order.slice(0,3).map(x=>x.lane);
   if(scenario.id==='center'&&attack&&!candidates.includes(attack.lane)){
@@ -111,8 +115,9 @@
   const inside=boats.find(x=>x.course===1)||null;
   const rivals=boats.filter(x=>x.course!==null&&x.course!==1);
   const learning=buildLearningDiagnostics(input?.logs);
+  const escapeInsideBonus=getEscapeInsideBonus(riskSignals);
   const scenarios=[
-   {id:'escape',name:'イン逃げ成立',adjust:c=>c===1?13:c===2?4:0},
+   {id:'escape',name:'イン逃げ成立',adjust:c=>c===1?escapeInsideBonus:c===2?4:0},
    {id:'center',name:'センター攻め',adjust:c=>c===1?-7:(c===3||c===4)?13:c===5?3:0},
    {id:'sashi',name:'差し・内残り',adjust:c=>c===1?4:c===2?15:c===3?3:0},
    {id:'upset',name:'イン崩れ・外連動',adjust:c=>c===1?-13:(c===3||c===4)?10:c>=5?9:0}
@@ -170,12 +175,12 @@
   const ticketRankings=allTickets.map(ticket=>({ticket,score:scoreTicket(ticket,scenarioRows[0]?.id)})).sort((a,b)=>b.score-a.score);
   return {
    version:'2.0.0',boats,scenarios:scenarioRows,preferredScenarioId,scoreTicket,allTickets:ticketRankings,
-   attackScenario:attack,insideRisk:{signals:riskSignals,insideStartRisk:!!insideStartRisk,insideExhibitionRisk:!!insideExhRisk,insideCourseRisk:!!insideCourseRisk,centerEarly:!!centerEarly,knownActualCourses:boats.filter(x=>x.course!==null).length},
+   attackScenario:attack,insideRisk:{signals:riskSignals,escapeInsideBonus,insideStartRisk:!!insideStartRisk,insideExhibitionRisk:!!insideExhRisk,insideCourseRisk:!!insideCourseRisk,centerEarly:!!centerEarly,knownActualCourses:boats.filter(x=>x.course!==null).length},
    coverage:{boats:boats.length,meanFeatures:boats.length?Number((boats.reduce((s,x)=>s+x.coverage,0)/boats.length).toFixed(1)):0,exhibition:boats.filter(x=>x.exhibition!==null).length,start:boats.filter(x=>x.start!==null).length,motor:boats.filter(x=>x.motor2!==null||x.motor3!==null).length,knownCourses:boats.filter(x=>x.course!==null).length},
    learning
   };
  }
- const api={analyze,buildLearningDiagnostics,buildFirstPlaceCandidates,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping};
+ const api={analyze,buildLearningDiagnostics,buildFirstPlaceCandidates,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping,getEscapeInsideBonus};
  root.BOATAIEngineV2=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
