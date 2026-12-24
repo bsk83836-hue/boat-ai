@@ -374,6 +374,8 @@ test('issued pair performance includes every observed actual first-second pair',
   assert.equal(p.prefixCovered,2);
   assert.equal(p.exactHits,1);
   assert.equal(p.exactHitRate,50);
+  assert.equal(p.thirdOnlyMisses,1);
+  assert.equal(p.thirdOnlyMissRateOfPrefix,50);
   assert.deepEqual(p.actualThirds,{4:1,6:1});
   assert.deepEqual(p.selectedThirds,{2:2,4:1,5:1});
   assert.equal(report.issuedPairPerformance['1-4'].exactHitRate,100);
