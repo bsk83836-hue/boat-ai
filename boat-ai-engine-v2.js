@@ -207,34 +207,32 @@
   return {version:1,reviewedRaces:reviewed.length,tags,scenario:scenarioSummary,pairThird,autoCorrectionEnabled:Object.values(scenarioSummary).some(x=>x.eligibleForReview),reason:'条件別20件以上の実績がある場合だけ、展開シナリオの優先度を最大±2点で補正。ペア別3着分布は診断のみで、現時点では艇別スコアを変更しない。'};
  }
 
- function buildProductionPortfolio(model,limit=10){
+ function buildProductionPortfolio(model,limit=10,portfolioContext=null){
   if(!model||!Array.isArray(model.scenarios)||typeof model.scoreTicket!=='function')return [];
   const cap=Math.max(1,Math.min(10,Math.floor(Number(limit)||10)));
-  const scenarioSet=model.scenarios.slice().sort((a,b)=>
-   (a.id===model.preferredScenarioId?-1:b.id===model.preferredScenarioId?1:0)||b.strength-a.strength);
+  const supplied=Array.isArray(portfolioContext?.scenarioSet)&&portfolioContext.scenarioSet.length>0;
+  const scenarioSet=supplied?portfolioContext.scenarioSet.map(sc=>({...sc,order:Array.isArray(sc.order)?sc.order:[]})):
+   model.scenarios.slice().sort((a,b)=>(a.id===model.preferredScenarioId?-1:b.id===model.preferredScenarioId?1:0)||b.strength-a.strength);
+  if(scenarioSet.some(sc=>!sc.id||!Array.isArray(sc.order)||sc.order.length<3))return [];
   const buildScenarioTickets=sc=>{
-   const first=Array.isArray(sc.firstPlaceCandidates)&&sc.firstPlaceCandidates.length
-    ?sc.firstPlaceCandidates:sc.order.slice(0,3).map(x=>x.lane);
+   const first=(Array.isArray(sc.firstPlaceCandidates)&&sc.firstPlaceCandidates.length?sc.firstPlaceCandidates:sc.order.slice(0,3).map(x=>x.lane));
    const second=sc.order.slice(0,5).map(x=>x.lane),third=sc.order.map(x=>x.lane),items=[];
-   for(const a of first)for(const b of second)for(const c of third)
-    if(a!==b&&a!==c&&b!==c)items.push([a,b,c]);
+   for(const a of first)for(const b of second)for(const c of third)if(a!==b&&a!==c&&b!==c)items.push([a,b,c]);
    return items.sort((a,b)=>model.scoreTicket(b,sc.id)-model.scoreTicket(a,sc.id)||a[0]-b[0]||a[1]-b[1]||a[2]-b[2]);
   };
   const primary=scenarioSet[0];
-  if(!primary)return [];
   const first=primary.order.slice(0,4).map(x=>x.lane);
   const second=primary.order.slice(0,5).map(x=>x.lane);
   const third=primary.order.map(x=>x.lane),combos=[];
-  for(const a of first)for(const b of second)for(const c of third)
-   if(a!==b&&a!==c&&b!==c)combos.push([a,b,c]);
+  for(const a of first)for(const b of second)for(const c of third)if(a!==b&&a!==c&&b!==c)combos.push([a,b,c]);
   combos.sort((a,b)=>model.scoreTicket(b,primary.id)-model.scoreTicket(a,primary.id)||a[0]-b[0]||a[1]-b[1]||a[2]-b[2]);
   const qualified=filterQualifiedFirstPlaceLanes(combos,first,t=>model.scoreTicket(t,primary.id),4);
   const scenarioLists=scenarioSet.map(buildScenarioTickets);
-  const portfolio=buildDiversifiedTicketPortfolio(combos,qualified,scenarioLists,cap,
-   (model.positionRankings?.third||[]).slice(0,2).map(x=>x.lane));
+  const portfolio=buildDiversifiedTicketPortfolio(combos,qualified,scenarioLists,cap,(model.positionRankings?.third||[]).slice(0,2).map(x=>x.lane));
+  const attackScenario=portfolioContext?.attackScenario||model.attackScenario;
   const center=scenarioSet.find(x=>x.id==='center');
-  if(model.attackScenario&&portfolio.length&&center){
-   const candidate=buildAttackCoverageTicket(center,model.attackScenario,(t,id)=>model.scoreTicket(t,id));
+  if(attackScenario&&portfolio.length&&center){
+   const candidate=buildAttackCoverageTicket(center,attackScenario,(t,id)=>model.scoreTicket(t,id));
    const already=candidate&&portfolio.some(t=>t.join('-')===candidate.join('-'));
    if(candidate&&!already&&isAttackCoverageTicketWorthKeeping(candidate,portfolio,(t,id)=>model.scoreTicket(t,id),'center',5)){
     let weakest=0,weakestScore=Infinity;
@@ -244,7 +242,6 @@
   }
   return portfolio.slice(0,cap).map(ticket=>ticket.slice());
  }
-
  function analyze(input){
   const rows=Array.isArray(input?.rows)?input.rows:[],scores=Array.isArray(input?.score)?input.score:[];
   const stats=input?.playerStatsCache||{};
