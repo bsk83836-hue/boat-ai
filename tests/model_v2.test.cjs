@@ -184,6 +184,17 @@ test('prioritizes a consistently stronger boat in second over third place',()=>{
  );
 });
 
+test('exposes independent role-based rankings for first, second, and third place',()=>{
+ const input=fixture();
+ input.playerStatsCache.B={winRate:.15,top3Rate:.95,courseWinRate:.10,courseTop3Rate:.95,courseStarts:20};
+ input.playerStatsCache.C={winRate:.15,top3Rate:.10,courseWinRate:.10,courseTop3Rate:.10,courseStarts:20};
+ const result=analyze(input);
+ assert.deepEqual(Object.keys(result.positionRankings),['first','second','third']);
+ assert.equal(result.positionRankings.third.length,6);
+ assert.ok(result.positionRankings.second[0].lane===2,'consistent boat should rank highly for second');
+ assert.ok(result.positionRankings.third[0].lane!==2,'second-place consistency should not automatically dominate third-place ranking');
+});
+
 test('filters first-place coverage candidates by score proximity to the tenth primary ticket',()=>{
  const primary=[[1,2,3],[1,3,2],[2,1,3],[3,1,2],[4,1,2],[5,1,2],[6,1,2],[1,4,2],[2,3,1],[1,5,2],[4,2,1],[5,2,1]];
  const score=t=>({1:100,2:99,3:97,4:96,5:94,6:80}[t[0]]||0);
