@@ -106,6 +106,10 @@
    const early=c.start!==null&&stMedian!==null&&c.start<=stMedian-0.025;
    if(early||closeToInside)attack={lane:c.lane,course:c.course,type:early?'センター踏み込み候補':'センター評価接近',reason:'実進入コース・相対評価'+(early?'・展示ST':'')+'を確認。攻め成立は断定しない。'};
   }
+  let preferredScenarioId='escape';
+  if(riskSignals>=2)preferredScenarioId='upset';
+  else if(centerEarly)preferredScenarioId='center';
+  else if(inside&&rivals.some(x=>x.course===2&&x.composite>=inside.composite-8))preferredScenarioId='sashi';
   const role=(boat,kind)=>{
    const common=boat.composite;
    if(kind==='first')return common+(boat.courseWin===null?0:(boat.courseWin-0.16)*22)+(boat.recentWin===null?0:(boat.recentWin-0.15)*14);
@@ -123,7 +127,7 @@
   for(let a=1;a<=6;a++)for(let b=1;b<=6;b++)for(let c=1;c<=6;c++)if(a!==b&&a!==c&&b!==c)allTickets.push([a,b,c]);
   const ticketRankings=allTickets.map(ticket=>({ticket,score:scoreTicket(ticket,scenarioRows[0]?.id)})).sort((a,b)=>b.score-a.score);
   return {
-   version:'2.0.0',boats,scenarios:scenarioRows,scoreTicket,allTickets:ticketRankings,
+   version:'2.0.0',boats,scenarios:scenarioRows,preferredScenarioId,scoreTicket,allTickets:ticketRankings,
    attackScenario:attack,insideRisk:{signals:riskSignals,insideStartRisk:!!insideStartRisk,insideExhibitionRisk:!!insideExhRisk,insideCourseRisk:!!insideCourseRisk,centerEarly:!!centerEarly,knownActualCourses:boats.filter(x=>x.course!==null).length},
    coverage:{boats:boats.length,meanFeatures:boats.length?Number((boats.reduce((s,x)=>s+x.coverage,0)/boats.length).toFixed(1)):0,exhibition:boats.filter(x=>x.exhibition!==null).length,start:boats.filter(x=>x.start!==null).length,motor:boats.filter(x=>x.motor2!==null||x.motor3!==null).length,knownCourses:boats.filter(x=>x.course!==null).length},
    learning:buildLearningDiagnostics(input?.logs)
