@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { backtestPairThird, backtestPortfolioSwap, backtestConservativePortfolioSwap, dedupe } = require('../scripts/backtest-pair-third.cjs');
+const { backtestPairThird, backtestPortfolioSwap, backtestConservativePortfolioSwap, backtestConfidenceGatedSwap, dedupe } = require('../scripts/backtest-pair-third.cjs');
 
 test('walk-forward pair third backtest excludes same-day and future outcomes', () => {
   const logs = [
@@ -80,4 +80,42 @@ test('conservative portfolio swap changes only the tenth ticket third lane under
   assert.equal(report.baseline.exactHits, 0);
   assert.equal(report.candidate.exactHits, 1);
   assert.match(result.scope, /preserves first-second prefix coverage/);
+});
+
+
+test('confidence-gated swap requires support and margin among unseen third lanes', () => {
+  const tickets = [
+    [1, 2, 3], [1, 2, 4], [1, 3, 2], [1, 3, 4], [1, 4, 2],
+    [1, 4, 3], [2, 1, 3], [2, 1, 4], [2, 3, 1], [1, 2, 5]
+  ];
+  const logs = [
+    { id: 1, dateISO: '2026-12-01', venue: '戸田', race: '1R', actual: [1, 2, 6], tickets },
+    { id: 2, dateISO: '2026-12-01', venue: '津', race: '1R', actual: [1, 2, 6], tickets },
+    { id: 3, dateISO: '2026-12-02', venue: '戸田', race: '1R', actual: [1, 2, 6], tickets }
+  ];
+  const result = backtestConfidenceGatedSwap(logs, [2], 10, 0.5, 0.5);
+  const report = result.reports[2];
+  assert.equal(result.sameDayResultsExcludedUntilNextDate, true);
+  assert.equal(report.eligible, 1);
+  assert.equal(report.changed, 1);
+  assert.equal(report.baseline.prefixHits, 1);
+  assert.equal(report.candidate.prefixHits, 1);
+  assert.equal(report.baseline.exactHits, 0);
+  assert.equal(report.candidate.exactHits, 1);
+  assert.match(result.scope, /confidence measured against other unseen third lanes/);
+});
+
+test('confidence-gated swap rejects tied unseen third-lane support', () => {
+  const tickets = [
+    [1, 2, 3], [1, 2, 4], [1, 3, 2], [1, 3, 4], [1, 4, 2],
+    [1, 4, 3], [2, 1, 3], [2, 1, 4], [2, 3, 1], [1, 2, 5]
+  ];
+  const logs = [
+    { id: 1, dateISO: '2026-12-01', venue: '戸田', race: '1R', actual: [1, 2, 6], tickets },
+    { id: 2, dateISO: '2026-12-02', venue: '戸田', race: '1R', actual: [1, 2, 5], tickets },
+    { id: 3, dateISO: '2026-12-03', venue: '戸田', race: '1R', actual: [1, 2, 6], tickets }
+  ];
+  const result = backtestConfidenceGatedSwap(logs, [2], 10, 0.3, 0.1);
+  assert.equal(result.reports[2].eligible, 0);
+  assert.equal(result.reports[2].candidate.exactHits, 0);
 });
