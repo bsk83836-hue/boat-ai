@@ -55,7 +55,7 @@ test('uses position-specific first-place evidence in ticket ranking',()=>{
   assert.ok(result.scoreTicket([2,1,3],'escape')>result.scoreTicket([1,2,3],'escape'));
 });
 
-test('adds a detected center attack boat to the center first-place candidates',()=>{
+test('does not add a weak center attack boat to first-place candidates',()=>{
   const input=fixture();
   input.rows.find(x=>x.lane===3).course=2;
   input.score.find(x=>x.lane===1).score=50;
@@ -73,11 +73,27 @@ test('adds a detected center attack boat to the center first-place candidates',(
   const result=analyze(input);
   assert.equal(result.attackScenario.lane,4);
   const center=result.scenarios.find(x=>x.id==='center');
-  assert.ok(!center.order.slice(0,3).some(x=>x.lane===4),'lane four should be outside the original top three');
-  assert.ok(center.firstPlaceCandidates.includes(4));
-  assert.ok(center.firstPlaceCandidates.length<=4);
+  assert.ok(!center.order.slice(0,3).some(x=>x.lane===4));
+  assert.ok(!center.firstPlaceCandidates.includes(4),'a clearly weak attack boat must not be promoted to first-place candidate');
 });
 
+test('adds a close fourth-ranked center attack boat to first-place candidates',()=>{
+  const input=fixture();
+  input.rows.find(x=>x.lane===3).course=2;
+  input.score.find(x=>x.lane===1).score=50;
+  input.score.find(x=>x.lane===2).score=45;
+  input.score.find(x=>x.lane===5).score=35;
+  input.score.find(x=>x.lane===4).score=20;
+  const attackBoat=input.rows.find(x=>x.lane===4);
+  attackBoat.start=0.01;
+  attackBoat.exhibition=6.78;
+  const result=analyze(input);
+  assert.equal(result.attackScenario.lane,4);
+  const center=result.scenarios.find(x=>x.id==='center');
+  assert.equal(center.order.findIndex(x=>x.lane===4),3,'attack boat should rank fourth in the center scenario');
+  assert.ok(center.firstPlaceCandidates.includes(4));
+  assert.equal(center.firstPlaceCandidates.length,4);
+});
 test('recognizes a center start advantage without assuming the race outcome',()=>{
   const result=analyze(fixture());
   assert.equal(result.attackScenario.lane,3);
