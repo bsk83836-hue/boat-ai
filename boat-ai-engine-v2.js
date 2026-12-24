@@ -1,0 +1,135 @@
+/* BOAT AI model v2: explainable, data-aware relative ranking.
+ * No synthetic values, no probability claims, and no writes to user storage.
+ */
+(function(root){
+ 'use strict';
+ const FEATURES = {
+  start:{weight:0.13,high:false},
+  exhibition:{weight:0.14,high:false},
+  motor2:{weight:0.10,high:true},
+  motor3:{weight:0.05,high:true},
+  national:{weight:0.08,high:true},
+  local:{weight:0.06,high:true},
+  recentWin:{weight:0.10,high:true},
+  recentTop3:{weight:0.12,high:true},
+  courseWin:{weight:0.10,high:true},
+  courseTop3:{weight:0.12,high:true}
+ };
+ const num=v=>{
+  if(v===null||v===undefined||v===''||typeof v==='boolean')return null;
+  const n=Number(v);return Number.isFinite(n)?n:null;
+ };
+ const validCourse=v=>{const n=num(v);return Number.isInteger(n)&&n>=1&&n<=6?n:null;};
+ const percentile=(rows,key,higher)=>{
+  const valid=rows.filter(x=>num(x[key])!==null).slice().sort((a,b)=>higher?num(a[key])-num(b[key]):num(b[key])-num(a[key]));
+  const out={};if(!valid.length)return out;
+  let i=0;
+  while(i<valid.length){
+   let j=i;while(j+1<valid.length&&num(valid[j+1][key])===num(valid[i][key]))j++;
+   const rank=(i+j)/2,score=valid.length===1?50:100*(valid.length-1-rank)/(valid.length-1);
+   for(let k=i;k<=j;k++)out[valid[k].lane]=score;
+   i=j+1;
+  }
+  return out;
+ };
+ function buildLearningDiagnostics(logs){
+  const reviewed=(Array.isArray(logs)?logs:[]).filter(x=>Array.isArray(x.actual)&&x.actual.length>=3&&x.predictionSnapshot);
+  const tags={inner_bias:0,winner_low_rank:0,winner_outside_rank:0,top_pick_not_win:0,attack_missed:0,ticket_ordering:0,ticket_coverage:0};
+  const scenario={escape:{n:0,wins:0,overlap:0},center:{n:0,wins:0,overlap:0},sashi:{n:0,wins:0,overlap:0},upset:{n:0,wins:0,overlap:0}};
+  for(const log of reviewed){
+   const review=log.postRaceReview||{};
+   (review.tags||[]).forEach(t=>{if(tags[t]!==undefined)tags[t]++;});
+   for(const row of log.predictionReview?.scenarioResults||[]){
+    const s=scenario[row.id];if(!s)continue;s.n++;s.wins+=row.winnerCaught?1:0;s.overlap+=num(row.top3Overlap)||0;
+   }
+  }
+  const scenarioSummary={};
+  for(const [id,s] of Object.entries(scenario)){
+   scenarioSummary[id]={samples:s.n,winnerCaptureRate:s.n?Math.round(s.wins/s.n*100):null,meanTop3Overlap:s.n?Number((s.overlap/s.n).toFixed(2)):null,eligibleForReview:s.n>=20};
+  }
+  return {version:1,reviewedRaces:reviewed.length,tags,scenario:scenarioSummary,autoCorrectionEnabled:false,reason:'条件別20件以上を最低基準とし、少数データでの過学習を防ぐ。'};
+ }
+ function analyze(input){
+  const rows=Array.isArray(input?.rows)?input.rows:[],scores=Array.isArray(input?.score)?input.score:[];
+  const stats=input?.playerStatsCache||{};
+  const scoreByLane=Object.fromEntries(scores.map(x=>[Number(x.lane),num(x.score)??0]));
+  const baseRows=rows.map(r=>{
+   const lane=Number(r.lane),course=validCourse(r.course),p=stats[String(r.registration)]||{};
+   const st=num(r.start),start=(st!==null&&st>=-0.5&&st<=0.5)?st:null;
+   return {lane,course,base:scoreByLane[lane]??0,start,exhibition:num(r.exhibition),motor2:num(r.motor2),motor3:num(r.motor3),national:num(r.national),local:num(r.local),recentWin:num(p.winRate),recentTop3:num(p.top3Rate),courseWin:num(p.courseWinRate),courseTop3:num(p.courseTop3Rate),courseStarts:num(p.courseStarts)};
+  }).filter(x=>Number.isInteger(x.lane)&&x.lane>=1&&x.lane<=6);
+  const featureScores={};
+  for(const [key,meta] of Object.entries(FEATURES))featureScores[key]=percentile(baseRows,key,meta.high);
+  const baseRank=percentile(baseRows.map(x=>({...x,base:x.base})),'base',true);
+  const boats=baseRows.map(r=>{
+   let weighted=0,weight=0,coverage=0;
+   for(const [key,meta] of Object.entries(FEATURES)){
+    const value=featureScores[key][r.lane];
+    if(value===undefined)continue;
+    weighted+=value*meta.weight;weight+=meta.weight;coverage++;
+   }
+   const form=weight?weighted/weight:50;
+   const base=baseRank[r.lane]??50;
+   const composite=base*0.62+form*0.38;
+   return {...r,baseRank:Math.round(base),formScore:Math.round(form),composite:Number(composite.toFixed(2)),coverage};
+  });
+  const median=(values)=>{const a=values.slice().sort((x,y)=>x-y);return a.length?a[Math.floor(a.length/2)]:null;};
+  const stMedian=median(boats.map(x=>x.start).filter(x=>x!==null));
+  const inside=boats.find(x=>x.course===1)||null;
+  const rivals=boats.filter(x=>x.course!==null&&x.course!==1);
+  const scenarios=[
+   {id:'escape',name:'イン逃げ成立',adjust:c=>c===1?13:c===2?4:0},
+   {id:'center',name:'センター攻め',adjust:c=>c===1?-7:(c===3||c===4)?13:c===5?3:0},
+   {id:'sashi',name:'差し・内残り',adjust:c=>c===1?4:c===2?15:c===3?3:0},
+   {id:'upset',name:'イン崩れ・外連動',adjust:c=>c===1?-13:(c===3||c===4)?10:c>=5?9:0}
+  ];
+  const scenarioRows=scenarios.map(s=>{
+   const order=boats.map(b=>({...b,scenarioScore:b.composite+(b.course===null?0:s.adjust(b.course))})).sort((a,b)=>b.scenarioScore-a.scenarioScore||a.lane-b.lane);
+   const top=order.slice(0,3).map(x=>x.lane),gap=order.length>1?order[0].scenarioScore-order[1].scenarioScore:0;
+   const strength=order.slice(0,3).reduce((sum,x,i)=>sum+x.scenarioScore*[0.5,0.3,0.2][i],0);
+   return {...s,order,top,gap:Number(gap.toFixed(2)),strength:Number(strength.toFixed(2))};
+  });
+  const insideStartRisk=inside&&inside.start!==null&&stMedian!==null&&inside.start>=stMedian+0.04;
+  const centerEarly=boats.some(x=>(x.course===3||x.course===4)&&x.start!==null&&stMedian!==null&&x.start<=stMedian-0.025);
+  const insideExh=inside?.exhibition,exhValues=boats.map(x=>x.exhibition).filter(x=>x!==null);
+  const insideExhRisk=insideExh!==null&&insideExh!==undefined&&exhValues.length>=4&&insideExh>=median(exhValues)+0.08;
+  const insideCourseRisk=inside&&inside.courseStarts>=5&&inside.courseWin!==null&&inside.courseWin<0.12;
+  const riskSignals=[insideStartRisk,insideExhRisk,insideCourseRisk].filter(Boolean).length+(centerEarly?1:0);
+  let attack=null;
+  const centerCandidates=rivals.filter(x=>x.course===3||x.course===4).sort((a,b)=>{
+   const aEarly=a.start!==null&&stMedian!==null&&a.start<=stMedian-0.025?1:0;
+   const bEarly=b.start!==null&&stMedian!==null&&b.start<=stMedian-0.025?1:0;
+   return bEarly-aEarly||b.composite-a.composite;
+  });
+  if(centerCandidates.length){
+   const c=centerCandidates[0],closeToInside=!inside||c.composite>=inside.composite-12;
+   const early=c.start!==null&&stMedian!==null&&c.start<=stMedian-0.025;
+   if(early||closeToInside)attack={lane:c.lane,course:c.course,type:early?'センター踏み込み候補':'センター評価接近',reason:'実進入コース・相対評価'+(early?'・展示ST':'')+'を確認。攻め成立は断定しない。'};
+  }
+  const role=(boat,kind)=>{
+   const common=boat.composite;
+   if(kind==='first')return common+(boat.courseWin===null?0:(boat.courseWin-0.16)*22)+(boat.recentWin===null?0:(boat.recentWin-0.15)*14);
+   if(kind==='second')return common+(boat.courseTop3===null?0:(boat.courseTop3-0.5)*16)+(boat.recentTop3===null?0:(boat.recentTop3-0.45)*14);
+   return common+(boat.courseTop3===null?0:(boat.courseTop3-0.5)*19)+(boat.recentTop3===null?0:(boat.recentTop3-0.45)*17);
+  };
+  const scoreTicket=(ticket,scenarioId)=>{
+   const [a,b,c]=ticket.map(Number),map=Object.fromEntries(boats.map(x=>[x.lane,x]));
+   if(!map[a]||!map[b]||!map[c]||new Set([a,b,c]).size!==3)return -Infinity;
+   const sc=scenarioRows.find(x=>x.id===scenarioId)||scenarioRows[0];
+   const adj=lane=>{const boat=map[lane];return boat.course===null?0:sc.adjust(boat.course)*0.35;};
+   return role(map[a],'first')*0.50+role(map[b],'second')*0.30+role(map[c],'third')*0.20+adj(a)*0.5+adj(b)*0.3+adj(c)*0.2;
+  };
+  const allTickets=[];
+  for(let a=1;a<=6;a++)for(let b=1;b<=6;b++)for(let c=1;c<=6;c++)if(a!==b&&a!==c&&b!==c)allTickets.push([a,b,c]);
+  const ticketRankings=allTickets.map(ticket=>({ticket,score:scoreTicket(ticket,scenarioRows[0]?.id)})).sort((a,b)=>b.score-a.score);
+  return {
+   version:'2.0.0',boats,scenarios:scenarioRows,scoreTicket,allTickets:ticketRankings,
+   attackScenario:attack,insideRisk:{signals:riskSignals,insideStartRisk:!!insideStartRisk,insideExhibitionRisk:!!insideExhRisk,insideCourseRisk:!!insideCourseRisk,centerEarly:!!centerEarly,knownActualCourses:boats.filter(x=>x.course!==null).length},
+   coverage:{boats:boats.length,meanFeatures:boats.length?Number((boats.reduce((s,x)=>s+x.coverage,0)/boats.length).toFixed(1)):0,exhibition:boats.filter(x=>x.exhibition!==null).length,start:boats.filter(x=>x.start!==null).length,motor:boats.filter(x=>x.motor2!==null||x.motor3!==null).length,knownCourses:boats.filter(x=>x.course!==null).length},
+   learning:buildLearningDiagnostics(input?.logs)
+  };
+ }
+ const api={analyze,buildLearningDiagnostics};
+ root.BOATAIEngineV2=api;
+ if(typeof module!=='undefined'&&module.exports)module.exports=api;
+})(typeof window!=='undefined'?window:globalThis);
