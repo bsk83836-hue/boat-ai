@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { analyze, replaySnapshot, buildLearningDiagnostics, buildFirstPlaceCandidates, filterQualifiedFirstPlaceLanes, buildDiversifiedTicketPortfolio, buildAttackCoverageTicket, isAttackCoverageTicketWorthKeeping, getEscapeInsideBonus } = require('../boat-ai-engine-v2.js');
+const { analyze, replaySnapshot, buildLearningDiagnostics, buildFirstPlaceCandidates, filterQualifiedFirstPlaceLanes, buildDiversifiedTicketPortfolio, buildAttackCoverageTicket, isAttackCoverageTicketWorthKeeping, getEscapeInsideBonus, buildPairThirdDiagnostics } = require('../boat-ai-engine-v2.js');
 
 function fixture(){
   const rows = [
@@ -379,4 +379,28 @@ test('issued pair performance includes every observed actual first-second pair',
   assert.deepEqual(p.actualThirds,{4:1,6:1});
   assert.deepEqual(p.selectedThirds,{2:2,4:1,5:1});
   assert.equal(report.issuedPairPerformance['1-4'].exactHitRate,100);
+});
+
+test('builds pair-conditioned third-place diagnostics without changing scores',()=>{
+ const logs=[
+  {actual:[1,3,4],tickets:[[1,3,4],[1,3,2]]},
+  {actual:[1,3,6],tickets:[[1,3,2],[1,3,5]]},
+  {actual:[1,4,5],tickets:[[1,4,5]]}
+ ];
+ const before=analyze(fixture()).positionRankings.third;
+ const pairs=buildPairThirdDiagnostics(logs);
+ assert.equal(pairs['1-3'].samples,2);
+ assert.deepEqual(pairs['1-3'].actualThirds,{4:1,6:1});
+ assert.deepEqual(pairs['1-3'].selectedThirds,{2:2,4:1,5:1});
+ assert.equal(pairs['1-3'].eligibleForReview,false);
+ assert.equal(pairs['1-4'].exactHits,1);
+ assert.deepEqual(analyze(fixture()).positionRankings.third,before);
+});
+
+test('pair-conditioned third-place diagnostics require twenty samples for review eligibility',()=>{
+ const logs=Array.from({length:20},(_,i)=>({actual:[1,3,[2,4,5,6][i%4]],tickets:[[1,3,2]]}));
+ const pairs=buildPairThirdDiagnostics(logs);
+ assert.equal(pairs['1-3'].samples,20);
+ assert.equal(pairs['1-3'].eligibleForReview,true);
+ assert.deepEqual(pairs['1-3'].actualThirdRates,{'2':0.25,'4':0.25,'5':0.25,'6':0.25});
 });
