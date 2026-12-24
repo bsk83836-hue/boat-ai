@@ -107,12 +107,12 @@ test('confidence-gated swap requires support and margin among unseen third lanes
 
 test('confidence-gated swap rejects tied unseen third-lane support', () => {
   const tickets = [
-    [1, 2, 3], [1, 2, 4], [1, 3, 2], [1, 3, 4], [1, 4, 2],
-    [1, 4, 3], [2, 1, 3], [2, 1, 4], [2, 3, 1], [1, 2, 5]
+    [1, 2, 3], [1, 3, 2], [1, 4, 2], [1, 5, 2], [2, 1, 3],
+    [2, 3, 1], [3, 1, 2], [3, 2, 1], [4, 1, 2], [1, 2, 5]
   ];
   const logs = [
     { id: 1, dateISO: '2026-12-01', venue: '戸田', race: '1R', actual: [1, 2, 6], tickets },
-    { id: 2, dateISO: '2026-12-02', venue: '戸田', race: '1R', actual: [1, 2, 5], tickets },
+    { id: 2, dateISO: '2026-12-02', venue: '戸田', race: '1R', actual: [1, 2, 4], tickets },
     { id: 3, dateISO: '2026-12-03', venue: '戸田', race: '1R', actual: [1, 2, 6], tickets }
   ];
   const result = backtestConfidenceGatedSwap(logs, [2], 10, 0.3, 0.1);
