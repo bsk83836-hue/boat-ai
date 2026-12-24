@@ -329,14 +329,19 @@ test('replay report records third-place misses by exact first-second pair',()=>{
   snapshot.learningDiagnostics=buildLearningDiagnostics([]);
   const { replaySnapshot }=require('../boat-ai-engine-v2.js');
   const result=replaySnapshot(snapshot).result;
-  const top=result.allTickets[0].ticket;
-  const actual=[top[0],top[1],[1,2,3,4,5,6].find(x=>x!==top[0]&&x!==top[1]&&x!==top[2])];
+  const topTen=result.allTickets.slice(0,10).map(x=>x.ticket);
+  const pair=topTen.slice(0,1)[0].slice(0,2);
+  const selected=topTen.filter(t=>t[0]===pair[0]&&t[1]===pair[1]);
+  assert.ok(selected.length>=1);
+  const actualThird=[1,2,3,4,5,6].find(x=>x!==pair[0]&&x!==pair[1]&&!selected.some(t=>t[2]===x));
+  assert.ok(actualThird);
+  const actual=[pair[0],pair[1],actualThird];
   const log={
     id:1,dateISO:'2026-12-04',venue:'戸田',race:1,
     predictionSnapshot:{modelV2Replay:snapshot},
     actual
   };
-  const report=scoreReplayRecords([log],120);
+  const report=scoreReplayRecords([log],10);
   assert.equal(report.thirdOnlyMisses.length,1);
   assert.ok(Object.keys(report.missBreakdownByActualPair).length>0);
   assert.ok(report.missBreakdownByActualPair[actual.slice(0,2).join('-')].count>=1);
