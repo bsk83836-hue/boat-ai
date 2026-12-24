@@ -44,21 +44,9 @@ function scoreReplayRecords(logs, limit = 10) {
     races: []
   };
   for (const log of dedupeLogs(logs)) {
-    const snapshot = log?.predictionSnapshot?.modelV2Replay;
-    if (!snapshot) { report.skippedMissingSnapshot++; continue; }
     const actual = actualLanes(log);
     if (!actual) { report.skippedMissingResult++; continue; }
-    const replay = replaySnapshot(snapshot);
-    if (!replay.ok) { report.skippedInvalidSnapshot++; continue; }
-    const tickets = (replay.result.allTickets || []).slice(0, limit).map(x => x.ticket.map(Number));
-    const first = replay.result.positionRankings?.first?.map(x => Number(x.lane)) || [];
-    const second = replay.result.positionRankings?.second?.map(x => Number(x.lane)) || [];
-    const third = replay.result.positionRankings?.third?.map(x => Number(x.lane)) || [];
-    const exact = tickets.some(t => t.join('-') === actual.join('-'));
-    const winner = tickets.some(t => t[0] === actual[0]);
-    const prefix = tickets.some(t => t[0] === actual[0] && t[1] === actual[1]);
-    const unordered = tickets.some(t => t.length === 3 && t.every(x => actual.includes(x)));
-    const issuedTickets = Array.isArray(log?.predictionSnapshot?.tickets) ? log.predictionSnapshot.tickets.map(t => Array.isArray(t) ? t.map(Number) : String(t).split(/[-,>]/).map(Number)).filter(t => t.length === 3 && t.every(x => Number.isInteger(x) && x >= 1 && x <= 6) && new Set(t).size === 3) : [];
+    const issuedTickets = Array.isArray(log?.tickets) ? log.tickets.map(t => Array.isArray(t) ? t.map(Number) : String(t).split(/[-,>]/).map(Number)).filter(t => t.length === 3 && t.every(x => Number.isInteger(x) && x >= 1 && x <= 6) && new Set(t).size === 3) : [];
     const issuedExact = issuedTickets.some(t => t.join('-') === actual.join('-'));
     const issuedWinner = issuedTickets.some(t => t[0] === actual[0]);
     const issuedPrefix = issuedTickets.some(t => t[0] === actual[0] && t[1] === actual[1]);
@@ -70,6 +58,18 @@ function scoreReplayRecords(logs, limit = 10) {
       if (issuedPrefix) report.issuedPortfolio.firstSecondPrefix++;
       if (issuedUnordered) report.issuedPortfolio.allThreeUnordered++;
     }
+    const snapshot = log?.predictionSnapshot?.modelV2Replay;
+    if (!snapshot) { report.skippedMissingSnapshot++; continue; }
+    const replay = replaySnapshot(snapshot);
+    if (!replay.ok) { report.skippedInvalidSnapshot++; continue; }
+    const tickets = (replay.result.allTickets || []).slice(0, limit).map(x => x.ticket.map(Number));
+    const first = replay.result.positionRankings?.first?.map(x => Number(x.lane)) || [];
+    const second = replay.result.positionRankings?.second?.map(x => Number(x.lane)) || [];
+    const third = replay.result.positionRankings?.third?.map(x => Number(x.lane)) || [];
+    const exact = tickets.some(t => t.join('-') === actual.join('-'));
+    const winner = tickets.some(t => t[0] === actual[0]);
+    const prefix = tickets.some(t => t[0] === actual[0] && t[1] === actual[1]);
+    const unordered = tickets.some(t => t.length === 3 && t.every(x => actual.includes(x)));
     report.replayable++;
     if (exact) report.exactHits++;
     if (winner) report.winnerInFirst++;
