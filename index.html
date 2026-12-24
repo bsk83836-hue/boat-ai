@@ -759,10 +759,20 @@ function generate(){
  // 本線4点＋上位展開仮説から各2点ずつ。重複を除き、最大10点に分散。
  const diversified=[],addTicket=t=>{if(diversified.length<10&&!diversified.some(x=>x.join('-')===t.join('-')))diversified.push(t.slice())};
  combos.slice(0,4).forEach(addTicket);
- // 条件を満たした4位センター攻め候補を、最終10点から押し出されないよう1点だけ先に確保。
- if(modelV2?.attackScenario){const center=scenarioSet.find(sc=>sc.id==='center');const coverageTicket=center?window.BOATAIEngineV2.buildAttackCoverageTicket(center,modelV2.attackScenario,(t,id)=>modelV2.scoreTicket(t,id)):null;if(coverageTicket)addTicket(coverageTicket);}
  scenarioSet.forEach(sc=>buildScenarioTickets(sc).slice(0,2).forEach(addTicket));
  combos.forEach(addTicket);
+ // 4位センター攻め候補は、既存10点の最弱候補から5点以内の評価差に収まる場合だけ採用。
+ if(modelV2?.attackScenario&&diversified.length){
+  const center=scenarioSet.find(sc=>sc.id==='center');
+  const scoreCoverage=(t,id)=>modelV2.scoreTicket(t,id);
+  const coverageTicket=center?window.BOATAIEngineV2.buildAttackCoverageTicket(center,modelV2.attackScenario,scoreCoverage):null;
+  const alreadyIncluded=coverageTicket&&diversified.some(t=>t.join('-')===coverageTicket.join('-'));
+  if(coverageTicket&&!alreadyIncluded&&window.BOATAIEngineV2.isAttackCoverageTicketWorthKeeping(coverageTicket,diversified,scoreCoverage,'center',5)){
+   let weakestIndex=0,weakestScore=Infinity;
+   diversified.forEach((ticket,i)=>{const value=scoreCoverage(ticket,'center');if(Number.isFinite(value)&&value<weakestScore){weakestScore=value;weakestIndex=i;}});
+   diversified[weakestIndex]=coverageTicket;
+  }
+ }
  // AI信頼度目安。実測的中確率ではない。
  const dataCoverage=lastRaceRows.filter(x=>x.exhibition!=null||x.motor2!=null||x.national!=null||x.local!=null).length;
  const recentCoverage=lastRaceRows.filter(x=>playerStatsCache[String(x.registration)]?.starts>0).length;
