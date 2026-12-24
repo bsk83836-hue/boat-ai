@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { backtestPairThird, backtestPortfolioSwap, dedupe } = require('../scripts/backtest-pair-third.cjs');
+const { backtestPairThird, backtestPortfolioSwap, backtestConservativePortfolioSwap, dedupe } = require('../scripts/backtest-pair-third.cjs');
 
 test('walk-forward pair third backtest excludes same-day and future outcomes', () => {
   const logs = [
@@ -60,4 +60,24 @@ test('fixed-ten portfolio swap uses only prior-day pair outcomes and compares ex
   assert.equal(report.baseline.prefixHits, 1);
   assert.equal(report.candidate.prefixHits, 1);
   assert.match(result.scope, /no production scoring changes/);
+});
+
+test('conservative portfolio swap changes only the tenth ticket third lane under its existing prefix', () => {
+  const tickets = [
+    [1, 2, 3], [1, 2, 4], [1, 3, 2], [1, 3, 4], [1, 4, 2],
+    [1, 4, 3], [2, 1, 3], [2, 1, 4], [2, 3, 1], [1, 2, 5]
+  ];
+  const logs = [
+    { id: 1, dateISO: '2026-12-01', venue: '戸田', race: '1R', actual: [1, 2, 6], tickets },
+    { id: 2, dateISO: '2026-12-02', venue: '戸田', race: '1R', actual: [1, 2, 6], tickets }
+  ];
+  const result = backtestConservativePortfolioSwap(logs, [2], 10);
+  const report = result.reports[2];
+  assert.equal(report.eligible, 1);
+  assert.equal(report.changed, 1);
+  assert.equal(report.baseline.prefixHits, 1);
+  assert.equal(report.candidate.prefixHits, 1);
+  assert.equal(report.baseline.exactHits, 0);
+  assert.equal(report.candidate.exactHits, 1);
+  assert.match(result.scope, /preserves first-second prefix coverage/);
 });
