@@ -20,6 +20,16 @@
   const n=Number(v);return Number.isFinite(n)?n:null;
  };
  const validCourse=v=>{const n=num(v);return Number.isInteger(n)&&n>=1&&n<=6?n:null;};
+ function buildFirstPlaceCandidates(scenario,attack){
+  const candidates=scenario.order.slice(0,3).map(x=>x.lane);
+  if(scenario.id==='center'&&attack&&!candidates.includes(attack.lane)){
+   const attackIndex=scenario.order.findIndex(x=>x.lane===attack.lane);
+   const attackRow=scenario.order[attackIndex];
+   const thirdRow=scenario.order[2];
+   if(attackIndex===3&&attackRow&&thirdRow&&attackRow.scenarioScore>=thirdRow.scenarioScore-8)candidates.push(attack.lane);
+  }
+  return candidates;
+ }
  const percentile=(rows,key,higher)=>{
   const valid=rows.filter(x=>num(x[key])!==null).slice().sort((a,b)=>higher?num(b[key])-num(a[key]):num(a[key])-num(b[key]));
   const out={};if(!valid.length)return out;
@@ -112,16 +122,7 @@
   // センター攻め候補でも、評価が大きく離れている艇は1着候補に加えない。
   // 4位以内かつ3位艇とのシナリオ評価差が8点以内の場合だけ候補を拡張する。
   for(const scenario of scenarioRows){
-   const candidates=scenario.order.slice(0,3).map(x=>x.lane);
-   if(scenario.id==='center'&&attack&&!candidates.includes(attack.lane)){
-    const attackIndex=scenario.order.findIndex(x=>x.lane===attack.lane);
-    const attackRow=scenario.order[attackIndex];
-    const thirdRow=scenario.order[2];
-    if(attackIndex===3&&attackRow&&thirdRow&&attackRow.scenarioScore>=thirdRow.scenarioScore-8){
-     candidates.push(attack.lane);
-    }
-   }
-   scenario.firstPlaceCandidates=candidates;
+   scenario.firstPlaceCandidates=buildFirstPlaceCandidates(scenario,attack);
   }
   let preferredScenarioId='escape';
   if(riskSignals>=2)preferredScenarioId='upset';
@@ -151,7 +152,7 @@
    learning
   };
  }
- const api={analyze,buildLearningDiagnostics};
+ const api={analyze,buildLearningDiagnostics,buildFirstPlaceCandidates};
  root.BOATAIEngineV2=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
