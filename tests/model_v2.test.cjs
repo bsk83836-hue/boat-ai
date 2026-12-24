@@ -49,6 +49,16 @@ test('recognizes a center start advantage without assuming the race outcome',()=
   assert.equal(result.attackScenario.course,3);
 });
 
+
+test('applies only bounded scenario-priority learning after 20 reviewed samples',()=>{
+  const input=fixture();
+  input.logs=Array.from({length:20},()=>({actual:[1,2,3],predictionSnapshot:{},predictionReview:{scenarioResults:[{id:'center',winnerCaught:true,top3Overlap:3}]}}));
+  const result=analyze(input);
+  const center=result.scenarios.find(x=>x.id==='center');
+  assert.equal(center.learningAdjustment,1.2);
+  assert.equal(result.learning.autoCorrectionEnabled,true);
+});
+
 test('learning diagnostics require at least 20 comparable samples before eligibility',()=>{
   const makeLog=()=>({actual:[1,2,3],predictionSnapshot:{},predictionReview:{scenarioResults:[{id:'center',winnerCaught:true,top3Overlap:3}]}});
   const under=buildLearningDiagnostics(Array.from({length:19},makeLog));
