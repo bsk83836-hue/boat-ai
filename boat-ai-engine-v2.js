@@ -218,7 +218,7 @@
    const second=sc.order.slice(0,5).map(x=>x.lane),third=sc.order.map(x=>x.lane),items=[];
    for(const a of first)for(const b of second)for(const c of third)
     if(a!==b&&a!==c&&b!==c)items.push([a,b,c]);
-   return items.sort((a,b)=>model.scoreTicket(b,sc.id)-model.scoreTicket(a,sc.id));
+   return items.sort((a,b)=>model.scoreTicket(b,sc.id)-model.scoreTicket(a,sc.id)||a[0]-b[0]||a[1]-b[1]||a[2]-b[2]);
   };
   const primary=scenarioSet[0];
   if(!primary)return [];
@@ -227,7 +227,7 @@
   const third=primary.order.map(x=>x.lane),combos=[];
   for(const a of first)for(const b of second)for(const c of third)
    if(a!==b&&a!==c&&b!==c)combos.push([a,b,c]);
-  combos.sort((a,b)=>model.scoreTicket(b,primary.id)-model.scoreTicket(a,primary.id));
+  combos.sort((a,b)=>model.scoreTicket(b,primary.id)-model.scoreTicket(a,primary.id)||a[0]-b[0]||a[1]-b[1]||a[2]-b[2]);
   const qualified=filterQualifiedFirstPlaceLanes(combos,first,t=>model.scoreTicket(t,primary.id),4);
   const scenarioLists=scenarioSet.map(buildScenarioTickets);
   const portfolio=buildDiversifiedTicketPortfolio(combos,qualified,scenarioLists,cap,
