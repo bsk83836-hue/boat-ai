@@ -281,6 +281,7 @@ function backtestConfidenceGatedSwap(logs, thresholds = [3, 5, 10], limit = 10, 
   const reports = Object.fromEntries(thresholds.map(threshold => [threshold, {
     minPriorSamples: threshold, minShare, minMargin, eligible: 0, changed: 0,
     gainedExactHits: 0, lostExactHits: 0, gainedUnorderedHits: 0, lostUnorderedHits: 0,
+    decisions: [],
     baseline: { exactHits: 0, prefixHits: 0, unorderedHits: 0 },
     candidate: { exactHits: 0, prefixHits: 0, unorderedHits: 0 }
   }]));
@@ -325,6 +326,21 @@ function backtestConfidenceGatedSwap(logs, thresholds = [3, 5, 10], limit = 10, 
         if (baselineOutcome.exact && !candidateOutcome.exact) report.lostExactHits++;
         if (!baselineOutcome.unordered && candidateOutcome.unordered) report.gainedUnorderedHits++;
         if (baselineOutcome.unordered && !candidateOutcome.unordered) report.lostUnorderedHits++;
+        report.decisions.push({
+          date: item.date,
+          venue: String(item.log?.venue || ''),
+          race: String(item.log?.race || ''),
+          prefix: prefix.slice(),
+          priorSamples: samples,
+          selectedThird: Number(unseen[0][0]),
+          selectedShare: Number(share.toFixed(3)),
+          margin: Number(margin.toFixed(3)),
+          replacedTicket: last.slice(),
+          candidateTicket: replacement.slice(),
+          actual: item.actual.slice(),
+          baseline: { exact: baselineOutcome.exact, prefix: baselineOutcome.prefix, unordered: baselineOutcome.unordered },
+          candidate: { exact: candidateOutcome.exact, prefix: candidateOutcome.prefix, unordered: candidateOutcome.unordered }
+        });
         for (const keyName of ['exact', 'prefix', 'unordered']) {
           const metric = keyName === 'exact' ? 'exactHits' : keyName === 'prefix' ? 'prefixHits' : 'unorderedHits';
           if (baselineOutcome[keyName]) report.baseline[metric]++;
