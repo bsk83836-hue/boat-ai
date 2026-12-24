@@ -702,7 +702,7 @@ function generate(){
   if(Number.isFinite(motor3)&&row.motor3!=null){value+=(motor3-45)*0.012;}
   if(Number.isFinite(national)&&row.national!=null){const n=(national-5.5)*0.12;value+=n;parts.push('全国勝率 '+(n>=0?'+':'')+n.toFixed(2));}
   if(Number.isFinite(local)&&row.local!=null){value+=(local-5.5)*0.08;}
-  const venueCourse=Number(row.course)||lane,vt=venueTrendCache[String(apiStadiumNumbers[venue])]?.[venueCourse];
+  const venueCourse=Number(row.course),vt=Number.isInteger(venueCourse)&&venueCourse>=1&&venueCourse<=6?venueTrendCache[String(apiStadiumNumbers[venue])]?.[venueCourse]:null;
   if(vt&&vt.starts>=12){const venueAdj=(vt.top3/vt.starts-0.5)*2.4+(vt.wins/vt.starts-0.16)*1.6;value+=venueAdj;parts.push('当地'+venueCourse+'コース傾向 '+(venueAdj>=0?'+':'')+venueAdj.toFixed(2)+'（'+vt.starts+'走）');}
   return {lane,score:value,parts:parts.join(' / ')||'手動評価・枠順中心'};
  });
@@ -717,7 +717,7 @@ function generate(){
  if(learning.sample>=24){score=score.map(x=>{const n=learning.laneStarts[x.lane-1]||0,rate=learning.laneRates[x.lane-1],adjust=n>=12?Math.max(-0.10,Math.min(0.10,(rate-1/6)*0.75)):0;return adjust?{...x,score:x.score+adjust,parts:(x.parts?x.parts+' / ':'')+'艇番履歴補正 '+(adjust>=0?'+':'')+adjust.toFixed(2)+'（'+n+'走）'}:x;});}
  if(learning.courseStarts.some(n=>n>=18)){score=score.map(x=>{const course=Number(lastRaceRows.find(r=>r.lane===x.lane)?.course)||x.lane,n=learning.courseStarts[course-1]||0,rate=learning.courseTop3Rates[course-1]||0.5,adjust=n>=18?Math.max(-0.14,Math.min(0.14,(rate-0.5)*0.45)):0;return adjust?{...x,score:x.score+adjust,parts:(x.parts?x.parts+' / ':'')+'進入コース履歴補正 '+(adjust>=0?'+':'')+adjust.toFixed(2)+'（'+course+'コース '+n+'走・3着内 '+Math.round(rate*100)+'%）'}:x;});}
  if(learning.attackStarts.some(n=>n>=12)){score=score.map(x=>{const course=Number(lastRaceRows.find(r=>r.lane===x.lane)?.course)||x.lane,n=learning.attackStarts[course-1]||0,rate=learning.attackRates[course-1]||0,adjust=n>=12?Math.max(-0.18,Math.min(0.18,(rate-0.5)*0.36)):0;return adjust?{...x,score:x.score+adjust,parts:(x.parts?x.parts+' / ':'')+'攻め筋履歴補正 '+(adjust>=0?'+':'')+adjust.toFixed(2)+'（'+course+'コース '+n+'件）'}:x;});}
- const modelV2=window.BOATAIEngineV2?.analyze({rows:lastRaceRows,score,playerStatsCache,logs});
+ const modelV2=lastRaceRows.length===6?window.BOATAIEngineV2?.analyze({rows:lastRaceRows,score,playerStatsCache,logs}):null;
  if(modelV2){score=score.map(x=>{const v=modelV2.boats.find(b=>b.lane===x.lane);const adj=v?Math.max(-0.35,Math.min(0.35,(v.formScore-v.baseRank)*0.008)):0;return adj?{...x,score:x.score+adj,parts:(x.parts?x.parts+' / ':'')+'V2データ補正 '+(adj>=0?'+':'')+adj.toFixed(2)}:x;});}
  const gradeFor=v=>{const n=Math.max(0,Math.min(100,Math.round(55+(v-3)*20)));return {points:n,grade:n>=90?'SSS':n>=82?'SS':n>=74?'S':n>=66?'A':n>=56?'B':n>=44?'C':'D'};};
  score=score.map(x=>({...x,...gradeFor(x.score)}));
@@ -741,7 +741,7 @@ function generate(){
   const gap=order[0].scenarioScore-order[1].scenarioScore;
   const strength=order[0].scenarioScore*0.55+order[1].scenarioScore*0.30+order[2].scenarioScore*0.15;
   return {...def,order,top:order.slice(0,3).map(x=>x.lane),strength,gap};
- }).sort((a,b)=>(a.id===innerAssessment.scenarioId?-1:b.id===innerAssessment.scenarioId?1:0)||b.strength-a.strength);
+ }).sort((a,b)=>(a.id===(modelV2?.preferredScenarioId||innerAssessment.scenarioId)?-1:b.id===(modelV2?.preferredScenarioId||innerAssessment.scenarioId)?1:0)||b.strength-a.strength);
  if(modelV2?.scenarios?.length){scenarioSet=scenarioSet.map(sc=>{const v=modelV2.scenarios.find(x=>x.id===sc.id);return v?{...sc,order:v.order.map(x=>({...x,scenarioScore:x.scenarioScore??x.composite??x.score})),top:v.top,strength:v.strength,gap:v.gap}:sc;}).sort((a,b)=>(a.id===innerAssessment.scenarioId?-1:b.id===innerAssessment.scenarioId?1:0)||b.strength-a.strength);}
  const buildScenarioTickets=sc=>{
   const first=sc.order.slice(0,3).map(x=>x.lane),second=sc.order.slice(0,5).map(x=>x.lane),third=sc.order.map(x=>x.lane),items=[];
