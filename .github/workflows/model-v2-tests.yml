@@ -1,0 +1,16 @@
+name: BOAT AI model v2 tests
+on:
+  push:
+    branches: [feat/model-v2-1235]
+  pull_request:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --test tests/model_v2.test.cjs
+      - run: node --check boat-ai-engine-v2.js
