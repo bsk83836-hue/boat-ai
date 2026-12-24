@@ -337,7 +337,7 @@ async function analyzePlayers30(){
   lastRaceRows.forEach(x=>{
    const all=(stats[String(x.registration)]||[]).sort((a,b)=>b.date.localeCompare(a.date)||b.race-a.race).slice(0,30);
    const valid=all.filter(z=>z.place>=1&&z.place<=6),wins=valid.filter(z=>z.place===1);
-   const course=Number(x.course)||x.lane,courseRows=valid.filter(z=>z.course===course);
+   const rawCourse=Number(x.course),course=Number.isInteger(rawCourse)&&rawCourse>=1&&rawCourse<=6?rawCourse:null,courseRows=course===null?[]:valid.filter(z=>z.course===course);
    const methods={};wins.forEach(z=>{if(z.technique)methods[z.technique]=(methods[z.technique]||0)+1});
    playerStatsCache[String(x.registration)]={starts:all.length,validStarts:valid.length,winRate:valid.length?wins.length/valid.length:null,top2Rate:valid.length?valid.filter(z=>z.place<=2).length/valid.length:null,top3Rate:valid.length?valid.filter(z=>z.place<=3).length/valid.length:null,courseStarts:courseRows.length,courseWinRate:courseRows.length?courseRows.filter(z=>z.place===1).length/courseRows.length:null,courseTop3Rate:courseRows.length?courseRows.filter(z=>z.place<=3).length/courseRows.length:null,methods};
   });
@@ -722,7 +722,7 @@ function generate(){
  const gradeFor=v=>{const n=Math.max(0,Math.min(100,Math.round(55+(v-3)*20)));return {points:n,grade:n>=90?'SSS':n>=82?'SS':n>=74?'S':n>=66?'A':n>=56?'B':n>=44?'C':'D'};};
  score=score.map(x=>({...x,...gradeFor(x.score)}));
  const sorted=score.slice().sort((a,b)=>b.score-a.score||a.lane-b.lane);
- const courseOf=lane=>Number(lastRaceRows.find(r=>r.lane===lane)?.course)||lane;
+ const courseOf=lane=>{const c=Number(lastRaceRows.find(r=>r.lane===lane)?.course);return Number.isInteger(c)&&c>=1&&c<=6?c:null;};
  const scoreByLane=Object.fromEntries(score.map(x=>[x.lane,x.score]));
  // 4つの展開仮説を独立評価。確率ではなく、同一データ内での相対スコア。
  const freshInnerAssessment=evaluateInnerRisk(score);
@@ -769,7 +769,7 @@ function generate(){
  const confidence=Math.max(25,Math.min(88,Math.round(42+dataCoverage*1.5+recentCoverage*1.5+Math.min(10,leadGap*3)+Math.min(8,topGap*1.5)+(dataReady?8:0))));
  const verdict=confidence>=72?{name:'勝負候補',desc:'データが比較的そろい、上位評価もまとまっています。買う場合も点数を絞って検討。'}:confidence>=58?{name:'慎重',desc:'軸候補は見えますが、不確定要素があります。少額か見送りを優先。'}:{name:'見送り推奨',desc:'データ不足または評価が拮抗しています。無理に買わず、このレースは見送る判断を推奨。'};
  const confidenceFor=t=>{const i=lastTickets.findIndex(x=>x.join('-')===t.join('-'));return Math.max(15,confidence-Math.max(0,i)*4)};
- const featureSnapshot={windDirection:$('wind').value,windSpeed:Number($('windSpeed').value)||0,wave:Number($('wave').value)||0,airTemp:Number($('airTemp').value)||null,waterTemp:Number($('waterTemp').value)||null,courseChanges:lastRaceRows.filter(x=>Number(x.course)&&Number(x.course)!==x.lane).length,courseMap:lastRaceRows.map(x=>({lane:x.lane,course:Number(x.course)||x.lane})),startTimes:lastRaceRows.map(x=>({lane:x.lane,start:x.start!=null&&x.start!==''&&Number.isFinite(Number(x.start))?Number(x.start):null})),exhibition:lastRaceRows.map(x=>({lane:x.lane,time:Number.isFinite(Number(x.exhibition))?Number(x.exhibition):null})),motor:lastRaceRows.map(x=>({lane:x.lane,two:Number.isFinite(Number(x.motor2))?Number(x.motor2):null})),capturedAt:new Date().toISOString()};
+ const featureSnapshot={windDirection:$('wind').value,windSpeed:Number($('windSpeed').value)||0,wave:Number($('wave').value)||0,airTemp:Number($('airTemp').value)||null,waterTemp:Number($('waterTemp').value)||null,courseChanges:lastRaceRows.filter(x=>{const c=Number(x.course);return Number.isInteger(c)&&c>=1&&c<=6&&c!==x.lane}).length,courseMap:lastRaceRows.map(x=>{const c=Number(x.course);return {lane:x.lane,course:Number.isInteger(c)&&c>=1&&c<=6?c:null};}),startTimes:lastRaceRows.map(x=>({lane:x.lane,start:x.start!=null&&x.start!==''&&Number.isFinite(Number(x.start))?Number(x.start):null})),exhibition:lastRaceRows.map(x=>({lane:x.lane,time:x.exhibition!=null&&x.exhibition!==''&&Number.isFinite(Number(x.exhibition))?Number(x.exhibition):null})),motor:lastRaceRows.map(x=>({lane:x.lane,two:x.motor2!=null&&x.motor2!==''&&Number.isFinite(Number(x.motor2))?Number(x.motor2):null})),capturedAt:new Date().toISOString()};
  const fingerprint=JSON.stringify({scenarioModel:'multi-v2-inner-risk',venue,race,strategy,ratings,names,featureSnapshot,innerAssessment,stretch:Array.from({length:6},(_,i)=>$('stretch'+(i+1)).value),turn:Array.from({length:6},(_,i)=>$('turn'+(i+1)).value),rows:lastRaceRows,players:playerStatsCache,venueTrend:venueTrendCache});
  const prior=logs.find(x=>x.fingerprint===fingerprint);
  lastTickets=prior?prior.tickets:diversified.slice(0,10);
