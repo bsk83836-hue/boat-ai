@@ -235,7 +235,7 @@
   const inside=boats.find(x=>x.course===1)||null;
   const rivals=boats.filter(x=>x.course!==null&&x.course!==1);
   const learningBase=input?.learningDiagnostics||buildLearningDiagnostics(input?.logs);
-  const pairThirdPrior=input?.raceDate?buildPairThirdPrior(input?.logs,input.raceDate):null;
+  const pairThirdPrior=Array.isArray(input?.logs)&&input?.raceDate?buildPairThirdPrior(input.logs,input.raceDate):(learningBase.pairThirdPrior||null);
   const learning=input?.raceDate?{...learningBase,pairThirdPrior}:learningBase;
   const insideStartRisk=inside&&inside.start!==null&&stMedian!==null&&inside.start>=stMedian+0.04;
   const centerEarly=boats.some(x=>(x.course===3||x.course===4)&&x.start!==null&&stMedian!==null&&x.start<=stMedian-0.025);
