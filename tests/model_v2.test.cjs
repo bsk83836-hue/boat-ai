@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { analyze, buildLearningDiagnostics, buildFirstPlaceCandidates, buildAttackCoverageTicket } = require('../boat-ai-engine-v2.js');
+const { analyze, buildLearningDiagnostics, buildFirstPlaceCandidates, buildAttackCoverageTicket, isAttackCoverageTicketWorthKeeping } = require('../boat-ai-engine-v2.js');
 
 function fixture(){
   const rows = [
@@ -155,4 +155,12 @@ test('keeps a qualified fourth-ranked center attack in the final ticket candidat
  assert.deepEqual(ticket,[4,6,5]);
  assert.equal(buildAttackCoverageTicket({...scenario,id:'escape'},{lane:4},()=>1),null);
  assert.equal(buildAttackCoverageTicket({...scenario,firstPlaceCandidates:[1,2,3]},{lane:4},()=>1),null);
+});
+
+
+test('does not replace a stronger final ticket with a much weaker center coverage ticket',()=>{
+ const score=t=>t[0]===4?71.1:77.6;
+ assert.equal(isAttackCoverageTicketWorthKeeping([4,1,3],[[6,1,3],[1,2,3]],score,'center',5),false);
+ assert.equal(isAttackCoverageTicketWorthKeeping([4,1,3],[[6,1,3],[1,2,3]],score,'center',7),true);
+ assert.equal(isAttackCoverageTicketWorthKeeping([4,1,3],[],score,'center',5),true);
 });
