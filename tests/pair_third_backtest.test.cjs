@@ -71,7 +71,7 @@ test('conservative portfolio swap changes only the tenth ticket third lane under
     { id: 1, dateISO: '2026-12-01', venue: '戸田', race: '1R', actual: [1, 2, 6], tickets },
     { id: 2, dateISO: '2026-12-02', venue: '戸田', race: '1R', actual: [1, 2, 6], tickets }
   ];
-  const result = backtestConservativePortfolioSwap(logs, [2], 10);
+  const result = backtestConservativePortfolioSwap(logs, [1], 10);
   const report = result.reports[2];
   assert.equal(report.eligible, 1);
   assert.equal(report.changed, 1);
