@@ -103,6 +103,102 @@ function backtestPairThird(logs, thresholds = [3, 5, 10, 20]) {
   };
 }
 
+
+function normalizeTickets(log, limit) {
+  const raw = Array.isArray(log?.tickets) ? log.tickets : [];
+  return raw.map(ticket => Array.isArray(ticket) ? ticket.map(Number) : String(ticket).split(/[-,>]/).map(Number))
+    .filter(ticket => validLanes(ticket)).slice(0, limit);
+}
+
+function portfolioOutcomes(tickets, actual) {
+  return {
+    exact: tickets.some(ticket => ticket.join('-') === actual.join('-')),
+    prefix: tickets.some(ticket => ticket[0] === actual[0] && ticket[1] === actual[1]),
+    unordered: tickets.some(ticket => ticket.every(lane => actual.includes(lane)))
+  };
+}
+
+function backtestPortfolioSwap(logs, thresholds = [3, 5, 10, 20], limit = 10) {
+  const races = dedupe(logs);
+  const priorPairs = new Map();
+  const reports = Object.fromEntries(thresholds.map(threshold => [threshold, {
+    minPriorSamples: threshold, eligible: 0, changed: 0,
+    baseline: { exactHits: 0, prefixHits: 0, unorderedHits: 0 },
+    candidate: { exactHits: 0, prefixHits: 0, unorderedHits: 0 }
+  }]));
+  let index = 0;
+  while (index < races.length) {
+    const date = races[index].date;
+    const day = [];
+    while (index < races.length && races[index].date === date) day.push(races[index++]);
+
+    for (const item of day) {
+      const tickets = normalizeTickets(item.log, limit);
+      if (tickets.length !== limit) continue;
+      const candidates = [];
+      const seenPrefixes = new Set();
+      tickets.forEach((ticket, ticketIndex) => {
+        const pair = ticket.slice(0, 2);
+        const key = pair.join('-');
+        if (seenPrefixes.has(key)) return;
+        seenPrefixes.add(key);
+        const counts = priorPairs.get(key) || {};
+        const samples = Object.values(counts).reduce((sum, count) => sum + count, 0);
+        if (!samples) return;
+        const ranked = Object.entries(counts).sort((a, b) => Number(b[1]) - Number(a[1]) || Number(a[0]) - Number(b[0]));
+        if (!ranked.length) return;
+        const replacement = [pair[0], pair[1], Number(ranked[0][0])];
+        if (tickets.some(existing => existing.join('-') === replacement.join('-'))) return;
+        candidates.push({ samples, rate: Number(ranked[0][1]) / samples, ticketIndex, replacement });
+      });
+
+      for (const threshold of thresholds) {
+        const report = reports[threshold];
+        const eligibleCandidates = candidates.filter(candidate => candidate.samples >= threshold);
+        if (!eligibleCandidates.length) continue;
+        eligibleCandidates.sort((a, b) => b.samples - a.samples || b.rate - a.rate || a.ticketIndex - b.ticketIndex);
+        const modified = tickets.map(ticket => ticket.slice());
+        modified[limit - 1] = eligibleCandidates[0].replacement;
+        const baselineOutcome = portfolioOutcomes(tickets, item.actual);
+        const candidateOutcome = portfolioOutcomes(modified, item.actual);
+        report.eligible++;
+        if (modified[limit - 1].join('-') !== tickets[limit - 1].join('-')) report.changed++;
+        for (const key of ['exact', 'prefix', 'unordered']) {
+          const metric = key === 'exact' ? 'exactHits' : key === 'prefix' ? 'prefixHits' : 'unorderedHits';
+          if (baselineOutcome[key]) report.baseline[metric]++;
+          if (candidateOutcome[key]) report.candidate[metric]++;
+        }
+      }
+    }
+
+    // Add the day's outcomes only after every race on that date has been evaluated.
+    for (const item of day) {
+      const [first, second, third] = item.actual;
+      const key = first + '-' + second;
+      const counts = priorPairs.get(key) || {};
+      counts[third] = (counts[third] || 0) + 1;
+      priorPairs.set(key, counts);
+    }
+  }
+
+  for (const report of Object.values(reports)) {
+    for (const key of ['exactHits', 'prefixHits', 'unorderedHits']) {
+      const rateKey = key.replace('Hits', 'Rate');
+      report.baseline[rateKey] = rate(report.baseline[key], report.eligible);
+      report.candidate[rateKey] = rate(report.candidate[key], report.eligible);
+      report.delta = report.delta || {};
+      report.delta[rateKey + 'Points'] = report.eligible
+        ? Number((report.candidate[rateKey] - report.baseline[rateKey]).toFixed(1))
+        : null;
+    }
+  }
+  return {
+    scope: 'experimental fixed-10 swap: replace the 10th issued ticket with the most-supported unseen third lane for an existing first-second prefix; no production scoring changes',
+    sameDayResultsExcludedUntilNextDate: true,
+    reports
+  };
+}
+
 if (require.main === module) {
   const input = process.argv[2];
   if (!input) {
