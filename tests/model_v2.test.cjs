@@ -31,6 +31,15 @@ test('missing fields remain missing and unknown course is not replaced by lane',
   assert.equal(result.coverage.knownCourses,5);
 });
 
+test('excludes normalized negative false-start timing from start scoring',()=>{
+  const input=fixture();
+  input.rows[5].start=-0.03;
+  const result=analyze(input);
+  const boat=result.boats.find(x=>x.lane===6);
+  assert.equal(boat.start,null,'negative normalized F timing must not be treated as a fast start');
+  assert.equal(result.coverage.start,5);
+});
+
 test('creates all 120 unique valid trifecta combinations',()=>{
   const result=analyze(fixture());
   assert.equal(result.allTickets.length,120);
