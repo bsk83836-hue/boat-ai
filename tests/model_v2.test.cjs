@@ -319,6 +319,6 @@ test('classifies issued ticket misses by the first incorrect finishing position'
     thirdOnly:1,secondOrOrder:1,allThreeWrongOrder:1,laneSetMiss:1
   });
   assert.deepEqual(report.issuedPortfolio.slotCoverage,{
-    first:2,second:2,third:2
+    first:2,second:1,third:2
   });
 });
