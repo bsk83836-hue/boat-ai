@@ -240,6 +240,10 @@ function backtestConservativePortfolioSwap(logs, thresholds = [3, 5, 10, 20], li
         const candidateOutcome = portfolioOutcomes(modified, item.actual);
         report.eligible++;
         if (modified[limit - 1].join('-') !== last.join('-')) report.changed++;
+        if (!baselineOutcome.exact && candidateOutcome.exact) report.gainedExactHits++;
+        if (baselineOutcome.exact && !candidateOutcome.exact) report.lostExactHits++;
+        if (!baselineOutcome.unordered && candidateOutcome.unordered) report.gainedUnorderedHits++;
+        if (baselineOutcome.unordered && !candidateOutcome.unordered) report.lostUnorderedHits++;
         for (const keyName of ['exact', 'prefix', 'unordered']) {
           const metric = keyName === 'exact' ? 'exactHits' : keyName === 'prefix' ? 'prefixHits' : 'unorderedHits';
           if (baselineOutcome[keyName]) report.baseline[metric]++;
@@ -280,6 +284,7 @@ function backtestConfidenceGatedSwap(logs, thresholds = [3, 5, 10], limit = 10, 
   const priorPairs = new Map();
   const reports = Object.fromEntries(thresholds.map(threshold => [threshold, {
     minPriorSamples: threshold, minShare, minMargin, eligible: 0, changed: 0,
+    gainedExactHits: 0, lostExactHits: 0, gainedUnorderedHits: 0, lostUnorderedHits: 0,
     baseline: { exactHits: 0, prefixHits: 0, unorderedHits: 0 },
     candidate: { exactHits: 0, prefixHits: 0, unorderedHits: 0 }
   }]));
