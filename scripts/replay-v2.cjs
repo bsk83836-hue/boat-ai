@@ -101,7 +101,7 @@ function scoreReplayRecords(logs, limit = 10) {
     }
     const replay = replaySnapshot(snapshot);
     if (!replay.ok) { report.skippedInvalidSnapshot++; continue; }
-    const tickets = buildProductionPortfolio(replay.result, limit);
+    const tickets = buildProductionPortfolio(replay.result, limit, snapshot.portfolioContext || null);
     const first = replay.result.positionRankings?.first?.map(x => Number(x.lane)) || [];
     const second = replay.result.positionRankings?.second?.map(x => Number(x.lane)) || [];
     const third = replay.result.positionRankings?.third?.map(x => Number(x.lane)) || [];
