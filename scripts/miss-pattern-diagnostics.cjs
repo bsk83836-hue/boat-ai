@@ -94,7 +94,7 @@ function classify(tickets, actual) {
 function summarize(rows) {
   const result = {};
   for (const feature of ['exhibition', 'motor', 'start', 'model']) {
-    const values = rows.map(row => row[feature]).filter(Number.isFinite);
+    const values = rows.map(row => row?.[feature]).filter(value => typeof value === 'number' && Number.isFinite(value));
     result[feature] = {
       available: values.length,
       top2: values.filter(rank => rank <= 2).length,
