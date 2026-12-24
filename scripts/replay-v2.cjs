@@ -40,6 +40,7 @@ function scoreReplayRecords(logs, limit = 10) {
     firstSecondPrefix: 0,
     allThreeUnordered: 0,
     positionCoverage: { first: 0, second: 0, third: 0 },
+    issuedPortfolio: { races: 0, exactHits: 0, winnerInFirst: 0, firstSecondPrefix: 0, allThreeUnordered: 0 },
     races: []
   };
   for (const log of dedupeLogs(logs)) {
@@ -57,6 +58,18 @@ function scoreReplayRecords(logs, limit = 10) {
     const winner = tickets.some(t => t[0] === actual[0]);
     const prefix = tickets.some(t => t[0] === actual[0] && t[1] === actual[1]);
     const unordered = tickets.some(t => t.length === 3 && t.every(x => actual.includes(x)));
+    const issuedTickets = Array.isArray(log?.predictionSnapshot?.tickets) ? log.predictionSnapshot.tickets.map(t => Array.isArray(t) ? t.map(Number) : String(t).split(/[-,>]/).map(Number)).filter(t => t.length === 3 && t.every(x => Number.isInteger(x) && x >= 1 && x <= 6) && new Set(t).size === 3) : [];
+    const issuedExact = issuedTickets.some(t => t.join('-') === actual.join('-'));
+    const issuedWinner = issuedTickets.some(t => t[0] === actual[0]);
+    const issuedPrefix = issuedTickets.some(t => t[0] === actual[0] && t[1] === actual[1]);
+    const issuedUnordered = issuedTickets.some(t => t.every(x => actual.includes(x)));
+    if (issuedTickets.length) {
+      report.issuedPortfolio.races++;
+      if (issuedExact) report.issuedPortfolio.exactHits++;
+      if (issuedWinner) report.issuedPortfolio.winnerInFirst++;
+      if (issuedPrefix) report.issuedPortfolio.firstSecondPrefix++;
+      if (issuedUnordered) report.issuedPortfolio.allThreeUnordered++;
+    }
     report.replayable++;
     if (exact) report.exactHits++;
     if (winner) report.winnerInFirst++;
@@ -74,10 +87,22 @@ function scoreReplayRecords(logs, limit = 10) {
       exact,
       winnerInFirst: winner,
       firstSecondPrefix: prefix,
-      allThreeUnordered: unordered
+      allThreeUnordered: unordered,
+      issuedTicketCount: issuedTickets.length,
+      issuedExact,
+      issuedWinnerInFirst: issuedWinner,
+      issuedFirstSecondPrefix: issuedPrefix,
+      issuedAllThreeUnordered: issuedUnordered
     });
   }
   const n = report.replayable;
+  const issuedN = report.issuedPortfolio.races;
+  report.issuedPortfolio.rates = issuedN ? {
+    exactHitRate: +(report.issuedPortfolio.exactHits / issuedN * 100).toFixed(1),
+    winnerInFirstRate: +(report.issuedPortfolio.winnerInFirst / issuedN * 100).toFixed(1),
+    firstSecondPrefixRate: +(report.issuedPortfolio.firstSecondPrefix / issuedN * 100).toFixed(1),
+    allThreeUnorderedRate: +(report.issuedPortfolio.allThreeUnordered / issuedN * 100).toFixed(1)
+  } : null;
   report.rates = n ? {
     exactHitRate: +(report.exactHits / n * 100).toFixed(1),
     winnerInFirstRate: +(report.winnerInFirst / n * 100).toFixed(1),
