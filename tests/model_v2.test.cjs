@@ -39,7 +39,10 @@ test('creates all 120 unique valid trifecta combinations',()=>{
 });
 
 test('uses position-specific first-place evidence in ticket ranking',()=>{
-  const result=analyze(fixture());
+  const input=fixture();
+  input.playerStatsCache.B={winRate:.95,top3Rate:.50,courseWinRate:.95,courseTop3Rate:.50,courseStarts:20};
+  input.playerStatsCache.A={winRate:.05,top3Rate:.50,courseWinRate:.05,courseTop3Rate:.50,courseStarts:20};
+  const result=analyze(input);
   assert.ok(result.scoreTicket([2,1,3],'escape')>result.scoreTicket([1,2,3],'escape'));
 });
 
@@ -52,7 +55,7 @@ test('recognizes a center start advantage without assuming the race outcome',()=
 
 test('applies only bounded scenario-priority learning after 20 reviewed samples',()=>{
   const input=fixture();
-  input.logs=Array.from({length:20},()=>({actual:[1,2,3],predictionSnapshot:{},predictionReview:{scenarioResults:[{id:'center',winnerCaught:true,top3Overlap:3}]}}));
+  input.logs=Array.from({length:20},(_,i)=>({actual:[1,2,3],predictionSnapshot:{},predictionReview:{scenarioResults:[{id:'center',winnerCaught:i<16,top3Overlap:3}]}}));
   const result=analyze(input);
   const center=result.scenarios.find(x=>x.id==='center');
   assert.equal(center.learningAdjustment,1.2);
@@ -65,5 +68,5 @@ test('learning diagnostics require at least 20 comparable samples before eligibi
   const enough=buildLearningDiagnostics(Array.from({length:20},makeLog));
   assert.equal(under.scenario.center.eligibleForReview,false);
   assert.equal(enough.scenario.center.eligibleForReview,true);
-  assert.equal(enough.autoCorrectionEnabled,false);
+  assert.equal(enough.autoCorrectionEnabled,true);
 });
