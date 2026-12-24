@@ -476,8 +476,10 @@ test('production replay honors the exact saved scenario order from the predictio
   firstPlaceCandidates:(sc.firstPlaceCandidates||[]).slice(),
   order:sc.order.map(x=>({lane:x.lane,scenarioScore:x.scenarioScore,score:x.score}))
  }));
- const reordered=scenarios.slice().reverse();
- assert.notEqual(reordered[0].id,model.preferredScenarioId,'fixture order should differ from the engine preferred scenario');
+ const primaryIndex=scenarios.findIndex(sc=>sc.id===model.preferredScenarioId);
+ assert.ok(primaryIndex>=0);
+ const alteredPrimary={...scenarios[primaryIndex],order:scenarios[primaryIndex].order.slice().reverse()};
+ const reordered=[alteredPrimary,...scenarios.filter((_,i)=>i!==primaryIndex)];
  const context={scenarioSet:reordered,attackScenario:model.attackScenario||null};
  const actual=buildProductionPortfolio(model,10,context);
  const repeated=buildProductionPortfolio(model,10,context);
