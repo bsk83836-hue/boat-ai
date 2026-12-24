@@ -18,7 +18,7 @@ function fixture(){
 test('attack candidate requires at least two independent evidence signals',()=>{
   const rows=fixture().rows;
   const median=.14;
-  const weak={...rows[3],composite:30};
+  const weak={...rows[3],composite:30,start:0.10};
   const inside={composite:80};
   const boats=rows.map((r,i)=>({...r,composite:i===3?30:60}));
   const evidence=buildAttackEvidence(weak,inside,median,boats);
@@ -58,7 +58,7 @@ test('V2.1 produces role-diversified tickets without exceeding ten or duplicatin
 });
 
 test('recommended five selection balances finishing-position coverage within a bounded score gap',()=>{
-  const model={scoreTicket:(t)=>({ '1-2-3':100,'1-3-2':99,'2-1-3':98,'3-1-2':97,'4-1-2':91,'5-1-2':80 }[t.join('-')]||70)};
+  const model={scoreTicket:(t)=>({ '1-2-3':100,'1-3-2':99,'2-1-3':98,'3-1-2':97,'4-1-2':94,'5-1-2':80 }[t.join('-')]||70)};
   const picked=selectRecommendedFive([[1,2,3],[1,3,2],[2,1,3],[3,1,2],[4,1,2],[5,1,2]],model,'escape');
   assert.equal(picked.length,5);
   assert.ok(picked.some(t=>t[0]===1));
