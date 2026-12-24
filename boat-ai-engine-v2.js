@@ -131,13 +131,15 @@
    }
    if(!actual)continue;
    const key=actual[0]+'-'+actual[1];
-   const row=pairs[key]||(pairs[key]={samples:0,actualThirds:{},selectedThirds:{},prefixCovered:0,exactHits:0});
+   const row=pairs[key]||(pairs[key]={samples:0,actualThirds:{},selectedThirds:{},selectedThirdRaceCounts:{},prefixCovered:0,exactHits:0});
    row.samples++;
    row.actualThirds[actual[2]]=(row.actualThirds[actual[2]]||0)+1;
    const tickets=Array.isArray(log?.tickets)?log.tickets.map(t=>Array.isArray(t)?t.map(Number):String(t).split(/[-,>]/).map(Number)).filter(t=>t.length===3&&t.every(n=>Number.isInteger(n)&&n>=1&&n<=6)&&new Set(t).size===3):[];
    const pairTickets=tickets.filter(t=>t[0]===actual[0]&&t[1]===actual[1]);
    if(pairTickets.length)row.prefixCovered++;
    if(pairTickets.some(t=>t[2]===actual[2]))row.exactHits++;
+   const selectedInRace=new Set(pairTickets.map(ticket=>ticket[2]));
+   for(const lane of selectedInRace)row.selectedThirdRaceCounts[lane]=(row.selectedThirdRaceCounts[lane]||0)+1;
    for(const ticket of pairTickets)row.selectedThirds[ticket[2]]=(row.selectedThirds[ticket[2]]||0)+1;
   }
   for(const row of Object.values(pairs)){
