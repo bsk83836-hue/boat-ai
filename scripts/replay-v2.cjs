@@ -40,7 +40,7 @@ function scoreReplayRecords(logs, limit = 10) {
     firstSecondPrefix: 0,
     allThreeUnordered: 0,
     positionCoverage: { first: 0, second: 0, third: 0 },
-    issuedPortfolio: { races: 0, exactHits: 0, winnerInFirst: 0, firstSecondPrefix: 0, allThreeUnordered: 0 },
+    issuedPortfolio: { races: 0, exactHits: 0, winnerInFirst: 0, firstSecondPrefix: 0, allThreeUnordered: 0, slotCoverage: { first: 0, second: 0, third: 0 }, missTypes: { thirdOnly: 0, secondOrOrder: 0, allThreeWrongOrder: 0, laneSetMiss: 0 } },
     races: []
   };
   for (const log of dedupeLogs(logs)) {
@@ -57,6 +57,15 @@ function scoreReplayRecords(logs, limit = 10) {
       if (issuedWinner) report.issuedPortfolio.winnerInFirst++;
       if (issuedPrefix) report.issuedPortfolio.firstSecondPrefix++;
       if (issuedUnordered) report.issuedPortfolio.allThreeUnordered++;
+      if (issuedTickets.some(t => t[0] === actual[0])) report.issuedPortfolio.slotCoverage.first++;
+      if (issuedTickets.some(t => t[1] === actual[1])) report.issuedPortfolio.slotCoverage.second++;
+      if (issuedTickets.some(t => t[2] === actual[2])) report.issuedPortfolio.slotCoverage.third++;
+      if (!issuedExact) {
+        if (issuedPrefix) report.issuedPortfolio.missTypes.thirdOnly++;
+        else if (issuedWinner) report.issuedPortfolio.missTypes.secondOrOrder++;
+        else if (issuedUnordered) report.issuedPortfolio.missTypes.allThreeWrongOrder++;
+        else report.issuedPortfolio.missTypes.laneSetMiss++;
+      }
     }
     const snapshot = log?.predictionSnapshot?.modelV2Replay;
     if (!snapshot) { report.skippedMissingSnapshot++; continue; }
@@ -101,7 +110,9 @@ function scoreReplayRecords(logs, limit = 10) {
     exactHitRate: +(report.issuedPortfolio.exactHits / issuedN * 100).toFixed(1),
     winnerInFirstRate: +(report.issuedPortfolio.winnerInFirst / issuedN * 100).toFixed(1),
     firstSecondPrefixRate: +(report.issuedPortfolio.firstSecondPrefix / issuedN * 100).toFixed(1),
-    allThreeUnorderedRate: +(report.issuedPortfolio.allThreeUnordered / issuedN * 100).toFixed(1)
+    allThreeUnorderedRate: +(report.issuedPortfolio.allThreeUnordered / issuedN * 100).toFixed(1),
+    slotCoverage: Object.fromEntries(Object.entries(report.issuedPortfolio.slotCoverage).map(([k,v]) => [k, +(v / issuedN * 100).toFixed(1)])),
+    missTypes: report.issuedPortfolio.missTypes
   } : null;
   report.rates = n ? {
     exactHitRate: +(report.exactHits / n * 100).toFixed(1),
