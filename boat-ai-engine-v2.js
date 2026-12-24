@@ -44,6 +44,15 @@
   }
   return best;
  }
+ function isAttackCoverageTicketWorthKeeping(ticket,existingTickets,scoreTicket,scenarioId='center',maxLoss=5){
+  if(!Array.isArray(ticket)||!Array.isArray(existingTickets)||typeof scoreTicket!=='function')return false;
+  const candidateScore=Number(scoreTicket(ticket,scenarioId));
+  if(!Number.isFinite(candidateScore))return false;
+  const existingScores=existingTickets.map(t=>Number(scoreTicket(t,scenarioId))).filter(Number.isFinite);
+  if(!existingScores.length)return true;
+  const allowedLoss=Math.max(0,num(maxLoss)??5);
+  return candidateScore>=Math.min(...existingScores)-allowedLoss;
+ }
  const percentile=(rows,key,higher)=>{
   const valid=rows.filter(x=>num(x[key])!==null).slice().sort((a,b)=>higher?num(b[key])-num(a[key]):num(a[key])-num(b[key]));
   const out={};if(!valid.length)return out;
@@ -166,7 +175,7 @@
    learning
   };
  }
- const api={analyze,buildLearningDiagnostics,buildFirstPlaceCandidates,buildAttackCoverageTicket};
+ const api={analyze,buildLearningDiagnostics,buildFirstPlaceCandidates,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping};
  root.BOATAIEngineV2=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
