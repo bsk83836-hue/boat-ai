@@ -24,6 +24,20 @@
   const signals=Math.max(0,Number(riskSignals)||0);
   return signals>=2?3:signals===1?8:13;
  }
+ function filterQualifiedFirstPlaceLanes(primaryTickets,firstPlaceLanes,scoreTicket,maxLoss=4){
+  if(!Array.isArray(primaryTickets)||!Array.isArray(firstPlaceLanes)||typeof scoreTicket!=='function')return [];
+  const baseline=primaryTickets[Math.min(9,primaryTickets.length-1)];
+  if(!baseline)return [];
+  const baselineScore=Number(scoreTicket(baseline));
+  if(!Number.isFinite(baselineScore))return [];
+  const allowedLoss=Math.max(0,num(maxLoss)??4);
+  return firstPlaceLanes.filter(lane=>{
+   const candidate=primaryTickets.find(t=>Array.isArray(t)&&Number(t[0])===Number(lane));
+   if(!candidate)return false;
+   const score=Number(scoreTicket(candidate));
+   return Number.isFinite(score)&&score>=baselineScore-allowedLoss;
+  });
+ }
  function buildDiversifiedTicketPortfolio(primaryTickets,firstPlaceLanes,scenarioTicketLists,limit=10){
   const cap=Math.max(1,Math.min(10,Math.floor(Number(limit)||10)));
   const primary=Array.isArray(primaryTickets)?primaryTickets:[];
@@ -193,7 +207,7 @@
    if(!map[a]||!map[b]||!map[c]||new Set([a,b,c]).size!==3)return -Infinity;
    const sc=scenarioRows.find(x=>x.id===scenarioId)||scenarioRows[0];
    const adj=lane=>{const boat=map[lane];return boat.course===null?0:sc.adjust(boat.course)*0.35;};
-   return role(map[a],'first')*0.50+role(map[b],'second')*0.30+role(map[c],'third')*0.20+adj(a)*0.5+adj(b)*0.3+adj(c)*0.2;
+   return role(map[a],'first')*0.55+role(map[b],'second')*0.25+role(map[c],'third')*0.20+adj(a)*0.55+adj(b)*0.25+adj(c)*0.20;
   };
   const allTickets=[];
   for(let a=1;a<=6;a++)for(let b=1;b<=6;b++)for(let c=1;c<=6;c++)if(a!==b&&a!==c&&b!==c)allTickets.push([a,b,c]);
@@ -205,7 +219,7 @@
    learning
   };
  }
- const api={analyze,buildLearningDiagnostics,buildFirstPlaceCandidates,buildDiversifiedTicketPortfolio,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping,getEscapeInsideBonus};
+ const api={analyze,buildLearningDiagnostics,buildFirstPlaceCandidates,filterQualifiedFirstPlaceLanes,buildDiversifiedTicketPortfolio,buildAttackCoverageTicket,isAttackCoverageTicketWorthKeeping,getEscapeInsideBonus};
  root.BOATAIEngineV2=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
