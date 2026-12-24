@@ -23,3 +23,12 @@ test('unknown actual course is not silently replaced with lane in player course 
   assert.ok(html.includes("course=Number.isInteger(rawCourse)&&rawCourse>=1&&rawCourse<=6?rawCourse:null,courseRows=course===null?[]:valid.filter(z=>z.course===course)"));
   assert.ok(!html.includes("const course=Number(x.course)||x.lane"));
 });
+
+
+test('unknown actual courses are never inferred from lane in legacy attack or learning paths', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.ok(!html.includes('?.course)||lane'));
+  assert.ok(!html.includes('?.course)||x.lane'));
+  assert.ok(!html.includes('?.course)||attackLane'));
+  assert.ok(html.includes('getCourse=lane=>{const c=Number(rows.find(x=>x.lane===lane)?.course);return Number.isInteger(c)&&c>=1&&c<=6?c:null;}'));
+});
