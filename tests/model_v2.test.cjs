@@ -383,7 +383,7 @@ test('issued pair performance includes every observed actual first-second pair',
 
 test('builds pair-conditioned third-place diagnostics without changing scores',()=>{
  const logs=[
-  {actual:[1,3,4],tickets:[[1,3,4],[1,3,2]]},
+  {actual:[1,3,4],tickets:[[1,3,4],[1,3,2],[1,3,2]]},
   {actual:[1,3,6],tickets:[[1,3,2],[1,3,5]]},
   {actual:[1,4,5],tickets:[[1,4,5]]}
  ];
@@ -391,7 +391,8 @@ test('builds pair-conditioned third-place diagnostics without changing scores',(
  const pairs=buildPairThirdDiagnostics(logs);
  assert.equal(pairs['1-3'].samples,2);
  assert.deepEqual(pairs['1-3'].actualThirds,{4:1,6:1});
- assert.deepEqual(pairs['1-3'].selectedThirds,{2:2,4:1,5:1});
+ assert.deepEqual(pairs['1-3'].selectedThirds,{2:3,4:1,5:1});
+ assert.deepEqual(pairs['1-3'].selectedThirdRaceCounts,{2:2,4:1,5:1});
  assert.equal(pairs['1-3'].eligibleForReview,false);
  assert.equal(pairs['1-4'].exactHits,1);
  assert.deepEqual(analyze(fixture()).positionRankings.third,before);
@@ -403,4 +404,19 @@ test('pair-conditioned third-place diagnostics require twenty samples for review
  assert.equal(pairs['1-3'].samples,20);
  assert.equal(pairs['1-3'].eligibleForReview,true);
  assert.deepEqual(pairs['1-3'].actualThirdRates,{'2':0.25,'4':0.25,'5':0.25,'6':0.25});
+});
+
+test('pair diagnostics sort official finish rows by place and count selected lanes once per race',()=>{
+ const pairs=buildPairThirdDiagnostics([{
+  actualResultSnapshot:{finish:[
+   {place:3,lane:6},{place:1,lane:2},{place:2,lane:4}
+  ]},
+  tickets:[[2,4,6],[2,4,6],[2,4,5]]
+ }]);
+ assert.equal(pairs['2-4'].samples,1);
+ assert.deepEqual(pairs['2-4'].actualThirds,{6:1});
+ assert.deepEqual(pairs['2-4'].selectedThirds,{5:1,6:2});
+ assert.deepEqual(pairs['2-4'].selectedThirdRaceCounts,{5:1,6:1});
+ assert.equal(pairs['2-4'].prefixCovered,1);
+ assert.equal(pairs['2-4'].exactHits,1);
 });
