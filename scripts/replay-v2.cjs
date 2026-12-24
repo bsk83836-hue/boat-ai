@@ -138,9 +138,14 @@ function scoreReplayRecords(logs, limit = 10) {
   }
   const n = report.replayable;
   const issuedN = report.issuedPortfolio.races;
-  for (const pairStats of Object.values(report.issuedPairPerformance)) {
+  for (const [pairKey, pairStats] of Object.entries(report.issuedPairPerformance)) {
+    const missStats = report.issuedMissBreakdownByActualPair[pairKey];
+    pairStats.thirdOnlyMisses = missStats?.count || 0;
     pairStats.prefixCoverageRate = +(pairStats.prefixCovered / pairStats.races * 100).toFixed(1);
     pairStats.exactHitRate = +(pairStats.exactHits / pairStats.races * 100).toFixed(1);
+    pairStats.thirdOnlyMissRateOfPrefix = pairStats.prefixCovered
+      ? +(pairStats.thirdOnlyMisses / pairStats.prefixCovered * 100).toFixed(1)
+      : null;
   }
   report.issuedPortfolio.rates = issuedN ? {
     exactHitRate: +(report.issuedPortfolio.exactHits / issuedN * 100).toFixed(1),
