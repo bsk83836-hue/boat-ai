@@ -109,6 +109,13 @@
    const early=c.start!==null&&stMedian!==null&&c.start<=stMedian-0.025;
    if(early||closeToInside)attack={lane:c.lane,course:c.course,type:early?'センター踏み込み候補':'センター評価接近',reason:'実進入コース・相対評価'+(early?'・展示ST':'')+'を確認。攻め成立は断定しない。'};
   }
+  // 展開根拠があるセンター攻め艇は、総合順位が4位以下でも
+  // centerシナリオの1着候補に追加する（攻め成立の断定ではない）。
+  for(const scenario of scenarioRows){
+   const candidates=scenario.order.slice(0,3).map(x=>x.lane);
+   if(scenario.id==='center'&&attack&&!candidates.includes(attack.lane))candidates.push(attack.lane);
+   scenario.firstPlaceCandidates=candidates;
+  }
   let preferredScenarioId='escape';
   if(riskSignals>=2)preferredScenarioId='upset';
   else if(centerEarly)preferredScenarioId='center';
