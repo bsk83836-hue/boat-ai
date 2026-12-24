@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { analyze, buildLearningDiagnostics, buildFirstPlaceCandidates, buildAttackCoverageTicket, isAttackCoverageTicketWorthKeeping, getEscapeInsideBonus } = require('../boat-ai-engine-v2.js');
+const { analyze, buildLearningDiagnostics, buildFirstPlaceCandidates, buildDiversifiedTicketPortfolio, buildAttackCoverageTicket, isAttackCoverageTicketWorthKeeping, getEscapeInsideBonus } = require('../boat-ai-engine-v2.js');
 
 function fixture(){
   const rows = [
@@ -182,4 +182,26 @@ test('prioritizes a consistently stronger boat in second over third place',()=>{
   result.scoreTicket([1,2,3],'escape')>result.scoreTicket([1,3,2],'escape'),
   'the boat with much stronger recent/course top-three consistency should be preferred in second'
  );
+});
+
+test('reserves first-place coverage for each qualified lane before scenario diversification',()=>{
+ const primary=[[1,2,3],[1,3,2],[2,1,3],[3,1,2],[4,1,2],[5,1,2]];
+ const scenarios=[
+  [[1,4,5],[1,5,4]],
+  [[1,3,4],[3,1,4]],
+  [[2,4,6],[4,2,6]],
+  [[1,2,4],[4,1,2]]
+ ];
+ const tickets=buildDiversifiedTicketPortfolio(primary,[1,2,3,4],scenarios,10);
+ assert.equal(tickets.length,10);
+ assert.ok([1,2,3,4].every(lane=>tickets.some(ticket=>ticket[0]===lane)),
+  'each of the four qualified first-place lanes should retain at least one ticket');
+ assert.deepEqual(tickets.slice(0,2),primary.slice(0,2),'the two strongest overall tickets stay first');
+ assert.equal(new Set(tickets.map(ticket=>ticket.join('-'))).size,10);
+ assert.ok(tickets.every(ticket=>ticket.length===3&&new Set(ticket).size===3));
+});
+
+test('ticket portfolio skips invalid candidates and respects the ten-ticket cap',()=>{
+ const tickets=buildDiversifiedTicketPortfolio([[1,1,2],[1,2,3],[7,2,3]], [1,7], [[[2,3,4]]], 20);
+ assert.deepEqual(tickets,[[1,2,3],[2,3,4]]);
 });
