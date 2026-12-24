@@ -45,6 +45,7 @@ function scoreReplayRecords(logs, limit = 10) {
     thirdOnlyMisses: [],
     issuedMissBreakdownByActualPair: {},
     issuedThirdOnlyMisses: [],
+    issuedPairPerformance: {},
     races: []
   };
   for (const log of dedupeLogs(logs)) {
@@ -56,6 +57,15 @@ function scoreReplayRecords(logs, limit = 10) {
     const issuedPrefix = issuedTickets.some(t => t[0] === actual[0] && t[1] === actual[1]);
     const issuedUnordered = issuedTickets.some(t => t.every(x => actual.includes(x)));
     if (issuedTickets.length) {
+      const pairKey = actual.slice(0,2).join('-');
+      const pairStats = report.issuedPairPerformance[pairKey] || { races: 0, prefixCovered: 0, exactHits: 0, actualThirds: {}, selectedThirds: {} };
+      pairStats.races++;
+      pairStats.actualThirds[actual[2]] = (pairStats.actualThirds[actual[2]] || 0) + 1;
+      const pairTickets = issuedTickets.filter(t => t[0] === actual[0] && t[1] === actual[1]);
+      if (pairTickets.length) pairStats.prefixCovered++;
+      if (issuedExact) pairStats.exactHits++;
+      for (const ticket of pairTickets) pairStats.selectedThirds[ticket[2]] = (pairStats.selectedThirds[ticket[2]] || 0) + 1;
+      report.issuedPairPerformance[pairKey] = pairStats;
       report.issuedPortfolio.races++;
       if (issuedExact) report.issuedPortfolio.exactHits++;
       if (issuedWinner) report.issuedPortfolio.winnerInFirst++;
@@ -128,6 +138,10 @@ function scoreReplayRecords(logs, limit = 10) {
   }
   const n = report.replayable;
   const issuedN = report.issuedPortfolio.races;
+  for (const pairStats of Object.values(report.issuedPairPerformance)) {
+    pairStats.prefixCoverageRate = +(pairStats.prefixCovered / pairStats.races * 100).toFixed(1);
+    pairStats.exactHitRate = +(pairStats.exactHits / pairStats.races * 100).toFixed(1);
+  }
   report.issuedPortfolio.rates = issuedN ? {
     exactHitRate: +(report.issuedPortfolio.exactHits / issuedN * 100).toFixed(1),
     winnerInFirstRate: +(report.issuedPortfolio.winnerInFirst / issuedN * 100).toFixed(1),
