@@ -114,7 +114,7 @@ if (require.main === module) {
       if (backup?.format !== 'BOAT_AI_BACKUP' || backup?.version !== 1 || !Array.isArray(backup?.data?.boatLogs)) {
         throw new Error('BOAT AIバックアップ形式ではありません。');
       }
-      console.log(JSON.stringify(backtestPairThird(backup.data.boatLogs), null, 2));
+      console.log(JSON.stringify({ pairThird: backtestPairThird(backup.data.boatLogs), portfolioSwap: backtestPortfolioSwap(backup.data.boatLogs) }, null, 2));
     } catch (error) {
       console.error(error.message);
       process.exitCode = 1;
@@ -122,4 +122,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { actualLanes, dedupe, backtestPairThird };
+module.exports = { actualLanes, dedupe, backtestPairThird, backtestPortfolioSwap };
