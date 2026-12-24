@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { analyze, replaySnapshot, buildLearningDiagnostics, buildFirstPlaceCandidates, filterQualifiedFirstPlaceLanes, buildDiversifiedTicketPortfolio, buildAttackCoverageTicket, isAttackCoverageTicketWorthKeeping, getEscapeInsideBonus, buildPairThirdDiagnostics, buildPairThirdPrior } = require('../boat-ai-engine-v2.js');
+const { analyze, replaySnapshot, buildLearningDiagnostics, buildFirstPlaceCandidates, filterQualifiedFirstPlaceLanes, buildDiversifiedTicketPortfolio, buildAttackCoverageTicket, isAttackCoverageTicketWorthKeeping, getEscapeInsideBonus, buildPairThirdDiagnostics, buildPairThirdPrior, buildProductionPortfolio } = require('../boat-ai-engine-v2.js');
 
 function fixture(){
   const rows = [
@@ -448,4 +448,21 @@ test('analysis attaches past-only priors and snapshot replay preserves them with
  const replay=replaySnapshot({...fixture(),raceDate:'2026-12-02',learningDiagnostics:live.learning});
  assert.equal(replay.ok,true);
  assert.equal(replay.result.learning.pairThirdPrior.pairs['1-3'].samples,1);
+});
+
+test('production replay portfolio matches the app diversification rules and stays within ten valid tickets',()=>{
+ const model=analyze(fixture());
+ const a=buildProductionPortfolio(model,10),b=buildProductionPortfolio(model,10);
+ assert.deepEqual(a,b,'portfolio construction must be deterministic');
+ assert.ok(a.length>0&&a.length<=10);
+ for(const ticket of a){
+  assert.equal(ticket.length,3);
+  assert.equal(new Set(ticket).size,3);
+  assert.ok(ticket.every(lane=>Number.isInteger(lane)&&lane>=1&&lane<=6));
+ }
+ const firstCandidates=model.scenarios.find(x=>x.id===model.preferredScenarioId).firstPlaceCandidates;
+ for(const lane of firstCandidates){
+  assert.ok(a.some(ticket=>ticket[0]===lane)||a.length===10,
+   'the portfolio builder should reserve first-place coverage where the cap allows');
+ }
 });
