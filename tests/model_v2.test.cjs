@@ -72,17 +72,33 @@ test('learning diagnostics require at least 20 comparable samples before eligibi
 });
 
 test('ranks faster start and exhibition higher, and stronger motor higher',()=>{
-  const input=fixture();
-  for(const row of input.rows){row.start=0.10;row.exhibition=6.70;row.motor2=35;}
+  const makeInput=()=>{
+    const input=fixture();
+    input.playerStatsCache={};
+    for(const row of input.rows){
+      row.start=null;row.exhibition=null;row.motor2=null;
+      row.motor3=null;row.national=null;row.local=null;
+    }
+    return input;
+  };
+  let input=makeInput();
   input.rows.find(x=>x.lane===1).start=0.20;
   input.rows.find(x=>x.lane===2).start=0.01;
+  let result=analyze(input);
+  let byLane=Object.fromEntries(result.boats.map(x=>[x.lane,x.formScore]));
+  assert.ok(byLane[2]>byLane[1],'faster start must score higher');
+
+  input=makeInput();
   input.rows.find(x=>x.lane===3).exhibition=6.90;
   input.rows.find(x=>x.lane===4).exhibition=6.50;
+  result=analyze(input);
+  byLane=Object.fromEntries(result.boats.map(x=>[x.lane,x.formScore]));
+  assert.ok(byLane[4]>byLane[3],'faster exhibition time must score higher');
+
+  input=makeInput();
   input.rows.find(x=>x.lane===5).motor2=20;
   input.rows.find(x=>x.lane===6).motor2=50;
-  const result=analyze(input);
-  const byLane=Object.fromEntries(result.boats.map(x=>[x.lane,x.formScore]));
-  assert.ok(byLane[2]>byLane[1],'faster start must score higher');
-  assert.ok(byLane[4]>byLane[3],'faster exhibition time must score higher');
+  result=analyze(input);
+  byLane=Object.fromEntries(result.boats.map(x=>[x.lane,x.formScore]));
   assert.ok(byLane[6]>byLane[5],'higher motor rate must score higher');
 });
