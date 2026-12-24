@@ -58,7 +58,14 @@ test('uses position-specific first-place evidence in ticket ranking',()=>{
 test('adds a detected center attack boat to the center first-place candidates',()=>{
   const input=fixture();
   input.rows.find(x=>x.lane===3).course=2;
-  input.rows.find(x=>x.lane===4).start=0.01;
+  const attackBoat=input.rows.find(x=>x.lane===4);
+  attackBoat.start=0.01;
+  attackBoat.exhibition=7.20;
+  attackBoat.motor2=10;
+  attackBoat.motor3=10;
+  attackBoat.national=1;
+  attackBoat.local=1;
+  input.playerStatsCache.D={winRate:.01,top3Rate:.10,courseWinRate:.01,courseTop3Rate:.10,courseStarts:20};
   const result=analyze(input);
   assert.equal(result.attackScenario.lane,4);
   const center=result.scenarios.find(x=>x.id==='center');
