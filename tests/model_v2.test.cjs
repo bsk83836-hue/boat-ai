@@ -258,3 +258,39 @@ test('reserves role-ranked third-place candidates before scenario tickets',()=>{
  assert.equal(tickets.length,10);
  assert.equal(new Set(tickets.map(t=>t.join('-'))).size,10);
 });
+
+
+const { scoreReplayRecords, dedupeLogs } = require('../scripts/replay-v2.cjs');
+
+test('historical replay report skips old logs without saved V2 inputs and deduplicates races',()=>{
+  const logs=[
+    {id:1,dateISO:'2026-12-01',venue:'戸田',race:1,actual:[1,2,3]},
+    {id:2,dateISO:'2026-12-01',venue:'戸田',race:1,actual:[1,2,3]},
+    {id:3,dateISO:'2026-12-01',venue:'大村',race:1,actual:[1,2,3]}
+  ];
+  assert.equal(dedupeLogs(logs).length,2);
+  const report=scoreReplayRecords(logs);
+  assert.equal(report.totalUniqueRaces,2);
+  assert.equal(report.skippedMissingSnapshot,2);
+  assert.equal(report.replayable,0);
+  assert.equal(report.rates,null);
+});
+
+test('historical replay report scores a saved snapshot against its actual finish',()=>{
+  const snapshot=fixture();
+  snapshot.learningDiagnostics=buildLearningDiagnostics([]);
+  const { replaySnapshot }=require('../boat-ai-engine-v2.js');
+  const first=replaySnapshot(snapshot).result.allTickets[0].ticket;
+  const log={
+    id:1,dateISO:'2026-12-02',venue:'三国',race:2,
+    predictionSnapshot:{modelV2Replay:snapshot},
+    actualResultSnapshot:{finish:first.map((lane,i)=>({place:i+1,lane}))}
+  };
+  const report=scoreReplayRecords([log],10);
+  assert.equal(report.replayable,1);
+  assert.equal(report.exactHits,1);
+  assert.equal(report.winnerInFirst,1);
+  assert.equal(report.firstSecondPrefix,1);
+  assert.equal(report.allThreeUnordered,1);
+  assert.equal(report.rates.exactHitRate,100);
+});
