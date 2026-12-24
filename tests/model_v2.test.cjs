@@ -55,7 +55,17 @@ test('uses position-specific first-place evidence in ticket ranking',()=>{
   assert.ok(result.scoreTicket([2,1,3],'escape')>result.scoreTicket([1,2,3],'escape'));
 });
 
-test('adds a detected center attack boat to the center first-place candidates',()=>{\n  const input=fixture();\n  input.rows.find(x=>x.lane===4).start=0.01;\n  const result=analyze(input);\n  assert.equal(result.attackScenario.lane,4);\n  const center=result.scenarios.find(x=>x.id==='center');\n  assert.ok(center.firstPlaceCandidates.includes(4));\n  assert.ok(center.firstPlaceCandidates.length<=4);\n});\n\ntest('recognizes a center start advantage without assuming the race outcome',()=>{
+test('adds a detected center attack boat to the center first-place candidates',()=>{
+  const input=fixture();
+  input.rows.find(x=>x.lane===4).start=0.01;
+  const result=analyze(input);
+  assert.equal(result.attackScenario.lane,4);
+  const center=result.scenarios.find(x=>x.id==='center');
+  assert.ok(center.firstPlaceCandidates.includes(4));
+  assert.ok(center.firstPlaceCandidates.length<=4);
+});
+
+test('recognizes a center start advantage without assuming the race outcome',()=>{
   const result=analyze(fixture());
   assert.equal(result.attackScenario.lane,3);
   assert.equal(result.attackScenario.course,3);
