@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { analyze, buildLearningDiagnostics, buildFirstPlaceCandidates } = require('../boat-ai-engine-v2.js');
+const { analyze, buildLearningDiagnostics, buildFirstPlaceCandidates, buildAttackCoverageTicket } = require('../boat-ai-engine-v2.js');
 
 function fixture(){
   const rows = [
@@ -147,4 +147,12 @@ test('ranks faster start and exhibition higher, and stronger motor higher',()=>{
   result=analyze(input);
   byLane=Object.fromEntries(result.boats.map(x=>[x.lane,x.formScore]));
   assert.ok(byLane[6]>byLane[5],'higher motor rate must score higher');
+});
+
+test('keeps a qualified fourth-ranked center attack in the final ticket candidates',()=>{
+ const scenario={id:'center',firstPlaceCandidates:[1,2,3,4],order:[{lane:1},{lane:2},{lane:3},{lane:4},{lane:5},{lane:6}]};
+ const ticket=buildAttackCoverageTicket(scenario,{lane:4},t=>t[1]*10+t[2]);
+ assert.deepEqual(ticket,[4,6,5]);
+ assert.equal(buildAttackCoverageTicket({...scenario,id:'escape'},{lane:4},()=>1),null);
+ assert.equal(buildAttackCoverageTicket({...scenario,firstPlaceCandidates:[1,2,3]},{lane:4},()=>1),null);
 });
