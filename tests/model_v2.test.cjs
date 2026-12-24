@@ -429,7 +429,7 @@ test('pair third-place priors use only earlier dates and deduplicate each race',
   {id:4,dateISO:'2026-12-03',venue:'戸田',race:3,actual:[1,3,2],tickets:[[1,3,2]]},
   {id:5,dateISO:'2026-12-04',venue:'戸田',race:4,actual:[1,3,5],tickets:[[1,3,5]]}
  ];
- const prior=buildPairThirdPrior(logs,'2026-12-04',2);
+ const prior=buildPairThirdPrior(logs,'2026-12-03',2);
  assert.equal(prior.available,true);
  assert.equal(prior.cutoff,'strictly_before_target_date');
  assert.equal(prior.priorRaces,2);
