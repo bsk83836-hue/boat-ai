@@ -21,7 +21,7 @@
  };
  const validCourse=v=>{const n=num(v);return Number.isInteger(n)&&n>=1&&n<=6?n:null;};
  const percentile=(rows,key,higher)=>{
-  const valid=rows.filter(x=>num(x[key])!==null).slice().sort((a,b)=>higher?num(a[key])-num(b[key]):num(b[key])-num(a[key]));
+  const valid=rows.filter(x=>num(x[key])!==null).slice().sort((a,b)=>higher?num(b[key])-num(a[key]):num(a[key])-num(b[key]));
   const out={};if(!valid.length)return out;
   let i=0;
   while(i<valid.length){
