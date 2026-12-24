@@ -77,12 +77,12 @@ test('does not add a weak center attack boat to first-place candidates',()=>{
   assert.ok(!center.firstPlaceCandidates.includes(4),'a clearly weak attack boat must not be promoted to first-place candidate');
 });
 
-test('keeps a strong center attack boat among first-place candidates',()=>{
+test('promotes a close fourth-ranked center attack boat to first-place candidates',()=>{
   const input=fixture();
   input.rows.find(x=>x.lane===3).course=2;
   input.score.find(x=>x.lane===1).score=50;
   input.score.find(x=>x.lane===2).score=45;
-  input.score.find(x=>x.lane===5).score=35;
+  input.score.find(x=>x.lane===5).score=36;
   input.score.find(x=>x.lane===4).score=20;
   const attackBoat=input.rows.find(x=>x.lane===4);
   attackBoat.start=0.01;
@@ -91,8 +91,9 @@ test('keeps a strong center attack boat among first-place candidates',()=>{
   assert.equal(result.attackScenario.lane,4);
   const center=result.scenarios.find(x=>x.id==='center');
   const attackIndex=center.order.findIndex(x=>x.lane===4);
-  assert.ok(attackIndex<=3,'a strong attack boat should rank within the eligible top four');
-  assert.ok(center.firstPlaceCandidates.includes(4),'a top-three or narrowly fourth-ranked attack boat remains a first-place candidate');
+  assert.equal(attackIndex,3,'fixture must exercise the fourth-ranked expansion branch');
+  assert.ok(center.order[2].scenarioScore-center.order[3].scenarioScore<=8,'fourth-ranked attack must be within eight points of third');
+  assert.ok(center.firstPlaceCandidates.includes(4),'a narrowly fourth-ranked attack boat remains a first-place candidate');
   assert.ok(center.firstPlaceCandidates.length<=4);
 });
 test('recognizes a center start advantage without assuming the race outcome',()=>{
