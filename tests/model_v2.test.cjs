@@ -57,6 +57,7 @@ test('uses position-specific first-place evidence in ticket ranking',()=>{
 
 test('adds a detected center attack boat to the center first-place candidates',()=>{
   const input=fixture();
+  input.rows.find(x=>x.lane===3).course=2;
   input.rows.find(x=>x.lane===4).start=0.01;
   const result=analyze(input);
   assert.equal(result.attackScenario.lane,4);
