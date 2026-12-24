@@ -58,6 +58,10 @@ test('uses position-specific first-place evidence in ticket ranking',()=>{
 test('adds a detected center attack boat to the center first-place candidates',()=>{
   const input=fixture();
   input.rows.find(x=>x.lane===3).course=2;
+  input.score.find(x=>x.lane===1).score=50;
+  input.score.find(x=>x.lane===2).score=40;
+  input.score.find(x=>x.lane===5).score=30;
+  input.score.find(x=>x.lane===4).score=-100;
   const attackBoat=input.rows.find(x=>x.lane===4);
   attackBoat.start=0.01;
   attackBoat.exhibition=7.20;
