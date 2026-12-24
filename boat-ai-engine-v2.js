@@ -109,11 +109,18 @@
    const early=c.start!==null&&stMedian!==null&&c.start<=stMedian-0.025;
    if(early||closeToInside)attack={lane:c.lane,course:c.course,type:early?'センター踏み込み候補':'センター評価接近',reason:'実進入コース・相対評価'+(early?'・展示ST':'')+'を確認。攻め成立は断定しない。'};
   }
-  // 展開根拠があるセンター攻め艇は、総合順位が4位以下でも
-  // centerシナリオの1着候補に追加する（攻め成立の断定ではない）。
+  // センター攻め候補でも、評価が大きく離れている艇は1着候補に加えない。
+  // 4位以内かつ3位艇とのシナリオ評価差が8点以内の場合だけ候補を拡張する。
   for(const scenario of scenarioRows){
    const candidates=scenario.order.slice(0,3).map(x=>x.lane);
-   if(scenario.id==='center'&&attack&&!candidates.includes(attack.lane))candidates.push(attack.lane);
+   if(scenario.id==='center'&&attack&&!candidates.includes(attack.lane)){
+    const attackIndex=scenario.order.findIndex(x=>x.lane===attack.lane);
+    const attackRow=scenario.order[attackIndex];
+    const thirdRow=scenario.order[2];
+    if(attackIndex===3&&attackRow&&thirdRow&&attackRow.scenarioScore>=thirdRow.scenarioScore-8){
+     candidates.push(attack.lane);
+    }
+   }
    scenario.firstPlaceCandidates=candidates;
   }
   let preferredScenarioId='escape';
