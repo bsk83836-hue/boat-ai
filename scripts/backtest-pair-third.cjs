@@ -274,6 +274,85 @@ function backtestConservativePortfolioSwap(logs, thresholds = [3, 5, 10, 20], li
   };
 }
 
+
+function backtestConfidenceGatedSwap(logs, thresholds = [3, 5, 10], limit = 10, minShare = 0.3, minMargin = 0.15) {
+  const races = dedupe(logs);
+  const priorPairs = new Map();
+  const reports = Object.fromEntries(thresholds.map(threshold => [threshold, {
+    minPriorSamples: threshold, minShare, minMargin, eligible: 0, changed: 0,
+    baseline: { exactHits: 0, prefixHits: 0, unorderedHits: 0 },
+    candidate: { exactHits: 0, prefixHits: 0, unorderedHits: 0 }
+  }]));
+  let index = 0;
+  while (index < races.length) {
+    const date = races[index].date;
+    const day = [];
+    while (index < races.length && races[index].date === date) day.push(races[index++]);
+
+    for (const item of day) {
+      const tickets = normalizeTickets(item.log, limit);
+      if (tickets.length !== limit) continue;
+      const last = tickets[limit - 1];
+      const prefix = last.slice(0, 2);
+      const key = prefix.join('-');
+      const counts = priorPairs.get(key) || {};
+      const samples = Object.values(counts).reduce((sum, count) => sum + count, 0);
+      if (!samples) continue;
+      const existingThirds = new Set(tickets
+        .filter(ticket => ticket[0] === prefix[0] && ticket[1] === prefix[1])
+        .map(ticket => ticket[2]));
+      const unseen = Object.entries(counts)
+        .filter(([lane]) => !existingThirds.has(Number(lane)))
+        .sort((a, b) => Number(b[1]) - Number(a[1]) || Number(a[0]) - Number(b[0]));
+      if (!unseen.length) continue;
+      const selectedCount = Number(unseen[0][1]);
+      const nextUnseenCount = Number(unseen[1]?.[1] || 0);
+      const share = selectedCount / samples;
+      const margin = (selectedCount - nextUnseenCount) / samples;
+      if (share < minShare || margin < minMargin) continue;
+      const replacement = [prefix[0], prefix[1], Number(unseen[0][0])];
+      for (const threshold of thresholds) {
+        const report = reports[threshold];
+        if (samples < threshold) continue;
+        const modified = tickets.map(ticket => ticket.slice());
+        modified[limit - 1] = replacement;
+        const baselineOutcome = portfolioOutcomes(tickets, item.actual);
+        const candidateOutcome = portfolioOutcomes(modified, item.actual);
+        report.eligible++;
+        if (modified[limit - 1].join('-') !== last.join('-')) report.changed++;
+        for (const keyName of ['exact', 'prefix', 'unordered']) {
+          const metric = keyName === 'exact' ? 'exactHits' : keyName === 'prefix' ? 'prefixHits' : 'unorderedHits';
+          if (baselineOutcome[keyName]) report.baseline[metric]++;
+          if (candidateOutcome[keyName]) report.candidate[metric]++;
+        }
+      }
+    }
+    for (const item of day) {
+      const [first, second, third] = item.actual;
+      const key = first + '-' + second;
+      const counts = priorPairs.get(key) || {};
+      counts[third] = (counts[third] || 0) + 1;
+      priorPairs.set(key, counts);
+    }
+  }
+  for (const report of Object.values(reports)) {
+    for (const key of ['exactHits', 'prefixHits', 'unorderedHits']) {
+      const rateKey = key.replace('Hits', 'Rate');
+      report.baseline[rateKey] = rate(report.baseline[key], report.eligible);
+      report.candidate[rateKey] = rate(report.candidate[key], report.eligible);
+      report.delta = report.delta || {};
+      report.delta[rateKey + 'Points'] = report.eligible
+        ? Number((report.candidate[rateKey] - report.baseline[rateKey]).toFixed(1))
+        : null;
+    }
+  }
+  return {
+    scope: 'experimental confidence-gated fixed-10 swap: only change ticket #10 third lane; confidence measured against other unseen third lanes; prior dates only; no production scoring changes',
+    sameDayResultsExcludedUntilNextDate: true,
+    reports
+  };
+}
+
 if (require.main === module) {
   const input = process.argv[2];
   if (!input) {
@@ -293,4 +372,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { actualLanes, dedupe, backtestPairThird, backtestPortfolioSwap, backtestConservativePortfolioSwap };
+module.exports = { actualLanes, dedupe, backtestPairThird, backtestPortfolioSwap, backtestConservativePortfolioSwap, backtestConfidenceGatedSwap };
