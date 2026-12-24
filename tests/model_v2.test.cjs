@@ -184,16 +184,16 @@ test('prioritizes a consistently stronger boat in second over third place',()=>{
  );
 });
 
-test('exposes independent role-based rankings for first, second, and third place',()=>{
+test('second-place ranking responds to top-two rates while third-place ranking remains based on top-three rates',()=>{
  const input=fixture();
- input.playerStatsCache.B={winRate:.02,top3Rate:.95,courseWinRate:.02,courseTop3Rate:.95,courseStarts:20};
- input.playerStatsCache.C={winRate:.45,top3Rate:.15,courseWinRate:.45,courseTop3Rate:.15,courseStarts:20};
- const result=analyze(input);
- assert.deepEqual(Object.keys(result.positionRankings),['first','second','third']);
- assert.equal(result.positionRankings.third.length,6);
- assert.equal(result.positionRankings.first[0].lane,3,'win-rate evidence should lead first-place ranking');
- assert.equal(result.positionRankings.second[0].lane,2,'top-three consistency should lead second-place ranking');
- assert.equal(result.positionRankings.third[0].lane,2,'top-three consistency should also inform third-place ranking');
+ input.playerStatsCache.B={...input.playerStatsCache.B,top2Rate:.05,courseTop2Rate:.05};
+ const before=analyze(input);
+ input.playerStatsCache.B={...input.playerStatsCache.B,top2Rate:.99,courseTop2Rate:.99};
+ const after=analyze(input);
+ assert.deepEqual(Object.keys(after.positionRankings),['first','second','third']);
+ assert.equal(after.positionRankings.third.length,6);
+ assert.notDeepEqual(after.positionRankings.second,before.positionRankings.second,'2着順位 should respond to 2連対率');
+ assert.deepEqual(after.positionRankings.third,before.positionRankings.third,'3着順位 should not change when only 2連対率 changes');
 });
 
 test('filters first-place coverage candidates by score proximity to the tenth primary ticket',()=>{
