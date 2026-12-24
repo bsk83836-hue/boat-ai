@@ -25,7 +25,7 @@ function dedupe(logs) {
     const date = String(log?.dateISO || log?.date || '').slice(0, 10);
     const venue = String(log?.venue || '');
     const race = String(log?.race || '');
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !venue || !race) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !venue || !race) continue;
     const key = [date, venue, race].join('|');
     const old = map.get(key);
     if (!old || Number(log?.id || 0) > Number(old?.id || 0)) map.set(key, log);
