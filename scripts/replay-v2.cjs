@@ -41,6 +41,8 @@ function scoreReplayRecords(logs, limit = 10) {
     allThreeUnordered: 0,
     positionCoverage: { first: 0, second: 0, third: 0 },
     issuedPortfolio: { races: 0, exactHits: 0, winnerInFirst: 0, firstSecondPrefix: 0, allThreeUnordered: 0, slotCoverage: { first: 0, second: 0, third: 0 }, missTypes: { thirdOnly: 0, secondOrOrder: 0, allThreeWrongOrder: 0, laneSetMiss: 0 } },
+    missBreakdownByActualPair: {},
+    thirdOnlyMisses: [],
     races: []
   };
   for (const log of dedupeLogs(logs)) {
@@ -87,6 +89,16 @@ function scoreReplayRecords(logs, limit = 10) {
     if (first.includes(actual[0])) report.positionCoverage.first++;
     if (second.includes(actual[1])) report.positionCoverage.second++;
     if (third.includes(actual[2])) report.positionCoverage.third++;
+    const missType = exact ? 'exact' : prefix ? 'thirdOnly' : winner ? 'secondOrOrder' : unordered ? 'allThreeWrongOrder' : 'laneSetMiss';
+    if (missType === 'thirdOnly') {
+      const pairKey = actual.slice(0,2).join('-');
+      const pair = report.missBreakdownByActualPair[pairKey] || { count: 0, actualThirds: {}, selectedThirds: {} };
+      pair.count++;
+      pair.actualThirds[actual[2]] = (pair.actualThirds[actual[2]] || 0) + 1;
+      for (const ticket of tickets.filter(t => t[0] === actual[0] && t[1] === actual[1])) pair.selectedThirds[ticket[2]] = (pair.selectedThirds[ticket[2]] || 0) + 1;
+      report.missBreakdownByActualPair[pairKey] = pair;
+      report.thirdOnlyMisses.push({ date: log.dateISO || log.date || null, venue: log.venue || null, race: log.race || null, actual, selectedThirds: tickets.filter(t => t[0] === actual[0] && t[1] === actual[1]).map(t => t[2]) });
+    }
     report.races.push({
       date: log.dateISO || log.date || null,
       venue: log.venue || null,
