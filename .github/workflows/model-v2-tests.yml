@@ -12,5 +12,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: node --test tests/model_v2.test.cjs
+      - run: node --test tests/*.test.cjs
       - run: node --check boat-ai-engine-v2.js
