@@ -32,3 +32,11 @@ test('unknown actual courses are never inferred from lane in legacy attack or le
   assert.ok(!html.includes('?.course)||attackLane'));
   assert.ok(html.includes('getCourse=lane=>{const c=Number(rows.find(x=>x.lane===lane)?.course);return Number.isInteger(c)&&c>=1&&c<=6?c:null;}'));
 });
+
+
+test('V2 scenario candidates and position scoring are wired into live ticket generation', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.ok(html.includes('first:(sc.firstPlaceCandidates?.length?sc.firstPlaceCandidates:sc.order.slice(0,3).map(x=>x.lane))'));
+  assert.ok(html.includes('modelV2.scoreTicket(t,sc.id)'));
+  assert.ok(html.includes('modelV2.scoreTicket(t,scenarioSet[0]?.id)'));
+});
