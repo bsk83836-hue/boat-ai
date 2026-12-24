@@ -1,0 +1,59 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { analyze, buildLearningDiagnostics } = require('../boat-ai-engine-v2.js');
+
+function fixture(){
+  const rows = [
+    {lane:1,course:1,start:0.18,exhibition:6.82,motor2:28,motor3:42,national:6.2,local:6.0,registration:'A'},
+    {lane:2,course:2,start:0.14,exhibition:6.79,motor2:34,motor3:48,national:6.4,local:6.1,registration:'B'},
+    {lane:3,course:3,start:0.08,exhibition:6.75,motor2:36,motor3:51,national:6.1,local:6.0,registration:'C'},
+    {lane:4,course:4,start:0.13,exhibition:6.78,motor2:30,motor3:45,national:5.8,local:5.9,registration:'D'},
+    {lane:5,course:5,start:0.16,exhibition:6.84,motor2:25,motor3:40,national:5.5,local:5.6,registration:'E'},
+    {lane:6,course:6,start:'F.03',exhibition:null,motor2:null,motor3:null,national:5.2,local:5.4,registration:'F'}
+  ];
+  const score=rows.map((r,i)=>({lane:r.lane,score:5-i*0.1}));
+  const playerStatsCache={
+    A:{winRate:.18,top3Rate:.55,courseWinRate:.14,courseTop3Rate:.48,courseStarts:12},
+    B:{winRate:.21,top3Rate:.62,courseWinRate:.23,courseTop3Rate:.65,courseStarts:14},
+    C:{winRate:.16,top3Rate:.58,courseWinRate:.25,courseTop3Rate:.70,courseStarts:10},
+    D:{winRate:.13,top3Rate:.50,courseWinRate:.12,courseTop3Rate:.52,courseStarts:9}
+  };
+  return {rows,score,playerStatsCache};
+}
+
+test('missing fields remain missing and unknown course is not replaced by lane',()=>{
+  const input=fixture();input.rows[5].course=null;
+  const result=analyze(input);
+  const boat=result.boats.find(x=>x.lane===6);
+  assert.equal(boat.course,null);
+  assert.equal(boat.start,null,'F/L display values must not be treated as numeric ST');
+  assert.equal(boat.exhibition,null);
+  assert.equal(result.coverage.knownCourses,5);
+});
+
+test('creates all 120 unique valid trifecta combinations',()=>{
+  const result=analyze(fixture());
+  assert.equal(result.allTickets.length,120);
+  assert.equal(new Set(result.allTickets.map(x=>x.ticket.join('-'))).size,120);
+  assert.ok(result.allTickets.every(x=>new Set(x.ticket).size===3));
+});
+
+test('uses position-specific first-place evidence in ticket ranking',()=>{
+  const result=analyze(fixture());
+  assert.ok(result.scoreTicket([2,1,3],'escape')>result.scoreTicket([1,2,3],'escape'));
+});
+
+test('recognizes a center start advantage without assuming the race outcome',()=>{
+  const result=analyze(fixture());
+  assert.equal(result.attackScenario.lane,3);
+  assert.equal(result.attackScenario.course,3);
+});
+
+test('learning diagnostics require at least 20 comparable samples before eligibility',()=>{
+  const makeLog=()=>({actual:[1,2,3],predictionSnapshot:{},predictionReview:{scenarioResults:[{id:'center',winnerCaught:true,top3Overlap:3}]}});
+  const under=buildLearningDiagnostics(Array.from({length:19},makeLog));
+  const enough=buildLearningDiagnostics(Array.from({length:20},makeLog));
+  assert.equal(under.scenario.center.eligibleForReview,false);
+  assert.equal(enough.scenario.center.eligibleForReview,true);
+  assert.equal(enough.autoCorrectionEnabled,false);
+});
