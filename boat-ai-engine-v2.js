@@ -115,6 +115,12 @@
   const inside=boats.find(x=>x.course===1)||null;
   const rivals=boats.filter(x=>x.course!==null&&x.course!==1);
   const learning=buildLearningDiagnostics(input?.logs);
+  const insideStartRisk=inside&&inside.start!==null&&stMedian!==null&&inside.start>=stMedian+0.04;
+  const centerEarly=boats.some(x=>(x.course===3||x.course===4)&&x.start!==null&&stMedian!==null&&x.start<=stMedian-0.025);
+  const insideExh=inside?.exhibition,exhValues=boats.map(x=>x.exhibition).filter(x=>x!==null);
+  const insideExhRisk=insideExh!==null&&insideExh!==undefined&&exhValues.length>=4&&insideExh>=median(exhValues)+0.08;
+  const insideCourseRisk=inside&&inside.courseStarts>=5&&inside.courseWin!==null&&inside.courseWin<0.12;
+  const riskSignals=[insideStartRisk,insideExhRisk,insideCourseRisk].filter(Boolean).length+(centerEarly?1:0);
   const escapeInsideBonus=getEscapeInsideBonus(riskSignals);
   const scenarios=[
    {id:'escape',name:'イン逃げ成立',adjust:c=>c===1?escapeInsideBonus:c===2?4:0},
@@ -130,12 +136,6 @@
    const strength=rawStrength+learningAdjustment;
    return {...s,order,top,gap:Number(gap.toFixed(2)),strength:Number(strength.toFixed(2)),learningAdjustment:Number(learningAdjustment.toFixed(2))};
   });
-  const insideStartRisk=inside&&inside.start!==null&&stMedian!==null&&inside.start>=stMedian+0.04;
-  const centerEarly=boats.some(x=>(x.course===3||x.course===4)&&x.start!==null&&stMedian!==null&&x.start<=stMedian-0.025);
-  const insideExh=inside?.exhibition,exhValues=boats.map(x=>x.exhibition).filter(x=>x!==null);
-  const insideExhRisk=insideExh!==null&&insideExh!==undefined&&exhValues.length>=4&&insideExh>=median(exhValues)+0.08;
-  const insideCourseRisk=inside&&inside.courseStarts>=5&&inside.courseWin!==null&&inside.courseWin<0.12;
-  const riskSignals=[insideStartRisk,insideExhRisk,insideCourseRisk].filter(Boolean).length+(centerEarly?1:0);
   let attack=null;
   const centerCandidates=rivals.filter(x=>x.course===3||x.course===4).sort((a,b)=>{
    const aEarly=a.start!==null&&stMedian!==null&&a.start<=stMedian-0.025?1:0;
