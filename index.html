@@ -686,7 +686,7 @@ async function requestGeminiReview(){
       const extra=d?'\\n診断ID：'+(d.id||'不明')+'\\nGoogle状態：'+(d.providerStatus||'不明')+'\\n詳細：'+(d.providerMessage||'詳細なし')+'\\nモデル：'+(d.model||'不明')+'\\n試行回数：'+(d.attempts||'不明'):'';
       throw new Error((data.error||('HTTP '+response.status))+(data.detail?'：'+data.detail:'')+extra);
      }
-     if(!saveGeminiIndependentReview(data))throw new Error('レビューは届きましたが、独立買い目を保存できませんでした。');
+     saveGeminiIndependentReview(data);
      out.innerHTML=renderGeminiReview(data);settled=true;
     }catch(error){
      const message=error?.name==='AbortError'?'Geminiへの通信が45秒でタイムアウトしました。通信状態を確認して再試行してください。':'Geminiレビューに失敗しました：'+(error.message||'通信エラー');
@@ -700,8 +700,8 @@ async function requestGeminiReview(){
    'error-callback':()=>fail('本人確認に失敗しました。通信状態を確認して再度お試しください。'),
    'expired-callback':()=>fail('本人確認の有効期限が切れました。再度実行してください。')
   });
-  window.turnstile.execute(geminiTurnstileWidget);
   turnstileWatchdog=setTimeout(()=>fail('本人確認の応答がありません。Safariでページを再読み込みして再試行してください。'),25000);
+  window.turnstile.execute(geminiTurnstileWidget);
  }catch(error){
   fail('Geminiレビューを開始できませんでした：'+(error.message||'エラー'));
  }
