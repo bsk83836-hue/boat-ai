@@ -86,7 +86,7 @@ test('does not add a weak center attack boat to first-place candidates',()=>{
   attackBoat.local=1;
   input.playerStatsCache.D={winRate:.01,top3Rate:.10,courseWinRate:.01,courseTop3Rate:.10,courseStarts:20};
   const result=analyze(input);
-  assert.equal(result.attackScenario.lane,4);
+  assert.equal(result.attackScenario,null,'a fast start alone cannot establish a reliable attack candidate');
   const center=result.scenarios.find(x=>x.id==='center');
   assert.ok(!center.order.slice(0,3).some(x=>x.lane===4));
   assert.ok(!center.firstPlaceCandidates.includes(4),'a clearly weak attack boat must not be promoted to first-place candidate');
@@ -478,8 +478,7 @@ test('production replay honors the exact saved scenario order from the predictio
  }));
  const primaryIndex=scenarios.findIndex(sc=>sc.id===model.preferredScenarioId);
  assert.ok(primaryIndex>=0);
- const alteredPrimary={...scenarios[primaryIndex],order:scenarios[primaryIndex].order.slice().reverse()};
- const reordered=[alteredPrimary,...scenarios.filter((_,i)=>i!==primaryIndex)];
+ const reordered=scenarios.slice().reverse();
  const context={scenarioSet:reordered,attackScenario:model.attackScenario||null};
  const actual=buildProductionPortfolio(model,10,context);
  const repeated=buildProductionPortfolio(model,10,context);

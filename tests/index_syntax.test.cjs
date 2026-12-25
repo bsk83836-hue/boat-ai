@@ -44,13 +44,21 @@ test('V2 scenario candidates and position scoring are wired into live ticket gen
 
 test('V2 replay snapshots carry explicit model and snapshot versions', () => {
   const html = fs.readFileSync('index.html', 'utf8');
-  assert.ok(html.includes('snapshotVersion:1,modelVersion:modelV2.version||\'2.0.0\''));
+  assert.ok(html.includes('snapshotVersion:1,modelVersion:modelV2.version||\'2.1.0\''));
   assert.ok(html.includes('直近30走・コース別成績・展示・モーター等の基礎評価に、V2の着順別評価と展開シナリオを組み合わせた候補です。'));
 });
 
 
 test('service worker precaches the V2 engine and advances the shell cache', () => {
   const sw = fs.readFileSync('sw.js', 'utf8');
-  assert.ok(sw.includes("const CACHE='boat-ai-v54';"));
+  assert.ok(sw.includes("const CACHE='boat-ai-v55';"));
   assert.ok(sw.includes("'./boat-ai-engine-v2.js'"));
+});
+
+test('V2.1 production portfolio is wired into the live prediction screen', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.ok(html.includes('window.BOATAIEngineV2?.buildProductionPortfolio'));
+  assert.ok(html.includes('buildProductionPortfolio(modelV2,10,{scenarioSet,attackScenario:modelV2.attackScenario})'));
+  assert.ok(html.includes("lastTickets.slice(0,5).map"));
+  assert.ok(html.includes("lastTickets.slice(5).map"));
 });
